@@ -345,17 +345,17 @@ let ATAB = "ov", AD = {};
 async function adminView(){
   const [o, p, c, l, pf] = await Promise.all([
     sb.from("orders").select("*, merchant:profiles!merchant_id(business_name, full_name), order_items(qty, sale_price, wholesale_price, products(name), supplier:profiles!supplier_id(business_name))").order("id", { ascending: false }),
-    sb.from("products").select("*, categories(name), supplier:profiles!supplier_id(business_name)").eq("status", "pending").order("id"),
+    sb.from("products").select("*, categories(name), supplier:profiles!supplier_id(business_name)").order("id", { ascending: false }),
     sb.from("couriers").select("*").order("id"),
     sb.from("ledger").select("*"),
     sb.from("profiles").select("id, business_name, full_name, role")
   ]);
   const bad = [o, p, c, l, pf].find(x => x.error); if(bad) return fail(bad.error.message);
-  AD = { orders: o.data || [], pending: p.data || [], couriers: c.data || [], ledger: l.data || [], profiles: pf.data || [] };
+  AD = { orders: o.data || [], allp: p.data || [], pending: (p.data || []).filter(x => x.status === "pending"), couriers: c.data || [], ledger: l.data || [], profiles: pf.data || [] };
   drawAdmin();
 }
 function drawAdmin(){
-  const T = [["ov", "نظرة عامة"], ["ord", "الطلبات (" + AD.orders.filter(o => o.status !== "delivered" && o.status !== "cancelled").length + ")"], ["prd", "المنتجات (" + AD.pending.length + ")"], ["acc", "الحسابات"]];
+  const T = [["ov", "نظرة عامة"], ["ord", "الطلبات (" + AD.orders.filter(o => o.status !== "delivered" && o.status !== "cancelled").length + ")"], ["prd", "المنتجات (" + AD.allp.length + ")" + (AD.pending.length ? " · " + AD.pending.length + " جديد" : "")], ["acc", "الحسابات"]];
   show(hdr() + '<div class="wrap"><div class="tabs">' + T.map(t => '<button class="' + (ATAB === t[0] ? "on" : "") + '" onclick="ATAB=\'' + t[0] + '\';drawAdmin()">' + t[1] + '</button>').join("") + '</div>' +
     (ATAB === "ov" ? aOverview() : ATAB === "ord" ? aOrders() : ATAB === "prd" ? aProducts() : aAccounts()) + '</div>');
 }
@@ -387,22 +387,15 @@ function aOrders(){
   }).join("");
 }
 function aProducts(){
-  if(!AD.pending.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في منتجات بانتظار الموافقة.</p></div>';
-  return AD.pending.map(p => '<div class="card" style="margin-top:12px"><div class="row"><b>' + esc(p.name) + '</b><span class="st">بانتظار الموافقة</span></div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div><div class="row"><span>جملة <b>' + money(p.wholesale_price) + '</b> · بيع مقترح <b>' + money(p.suggested_price) + '</b> · مخزون ' + p.stock + '</span></div><div class="row"><button class="btn" onclick="aReview(' + p.id + ',true)">موافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button></div></div>').join("");
+  if(!AD.allp.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في منتجات بعد.</p></div>';
+  const bad = 'background:transparent;color:var(--bad);border:1px solid var(--bad)';
+  const ord = { pending: 0, approved: 1, rejected: 2 };
+  return AD.allp.slice().sort((a, b) => ord[a.status] - ord[b.status] || b.id - a.id).map(p => {
+    const b = p.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : p.status === "approved" ? '<span class="st g">موافق عليه</span>' : '<span class="st" style="' + bad + '">مرفوض</span>';
+    return '<div class="card" style="margin-top:12px"><div class="row"><b>' + esc(p.name) + '</b>' + b + '</div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div><div class="row"><span>جملة <b>' + money(p.wholesale_price) + '</b> · بيع مقترح <b>' + money(p.suggested_price) + '</b> · مخزون ' + p.stock + '</span></div>' +
+      (p.status === "pending" ? '<div class="row"><button class="btn" onclick="aReview(' + p.id + ',true)">موافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button></div>' : '') + '</div>';
+  }).join("");
 }
-function aAccounts(){
-  const nm = id => { const p = AD.profiles.find(x => x.id === id); return p ? (p.business_name || p.full_name) : "—"; };
-  const by = k => { const m = {}; AD.ledger.filter(x => x.kind === k).forEach(x => { m[x.user_id] = (m[x.user_id] || 0) + Number(x.amount); }); return Object.entries(m); };
-  const list = (t, k) => '<div class="card" style="margin-top:12px"><b>' + t + '</b>' + (by(k).length ? by(k).map(e => '<div class="row"><span>' + esc(nm(e[0])) + '</span><b>' + money(e[1]) + '</b></div>').join("") : '<p class="sub">لا يوجد بعد.</p>') + '</div>';
-  return '<div class="card" style="margin-top:12px"><b>ربح المنصة</b><div class="row"><span>ربح الخروج (البيع)</span><b>' + money(lsum("platform_exit")) + '</b></div><div class="row"><span>ربح التوصيل</span><b>' + money(lsum("platform_delivery")) + '</b></div><div class="row"><span>المجموع</span><b class="mg">' + money(lsum("platform_exit") + lsum("platform_delivery")) + '</b></div></div>' +
-    '<div class="card" style="margin-top:12px"><div class="row"><b>مستحق لشركات التوصيل</b><b>' + money(lsum("courier_share")) + '</b></div></div>' +
-    list("مستحقات الموردين", "supplier_payout") + list("أرباح التجار", "merchant_profit") +
-    '<p class="sub" style="margin-top:12px">الأرقام بتظهر بعد تأكيد استلام المبلغ من شركة التوصيل لكل طلبية. تسجيل دفع المستحقات: لاحقاً.</p>';
-}
-async function aUpd(id, patch){ const { error } = await sb.from("orders").update(patch).eq("id", id); if(error) return alert(error.message); adminView(); }
-async function aShip(id){ const c = $("co" + id).value; if(!c) return alert("اختر شركة التوصيل أولاً."); await aUpd(id, { status: "shipping", courier_id: +c, tracking_no: $("tr" + id).value.trim() || null }); }
-async function aDeliver(id){ await aUpd(id, { status: "delivered" }); }
-async function aSettle(id){ const { error } = await sb.rpc("settle_order", { o_id: id }); if(error) return alert(error.code === "PGRST202" ? "نفّذ ملف SQL الخاص بالمرحلة الثالثة أولاً بـSupabase." : error.message); adminView(); }
 async function aReview(id, ok){ const { error } = await sb.rpc("review_product", { p_id: id, p_approve: ok }); if(error) return alert(error.message); adminView(); }
 
 (async function(){ const { data: { session } } = await sb.auth.getSession(); session ? enter() : authView(); })();
