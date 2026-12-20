@@ -45,6 +45,10 @@ input,select{font:inherit;padding:10px;border:1px solid var(--ln);border-radius:
 .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
 .plan{padding:14px;border:2px solid var(--ln);border-radius:10px;background:var(--sf)}
 .plan .p{font-size:20px;font-weight:700;color:var(--pri);margin:4px 0}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 0}
+.steps{display:flex;gap:4px;margin:10px 0 6px}
+.steps i{flex:1;height:5px;border-radius:3px;background:var(--ln)}
+.steps i.on{background:var(--pri)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 </style>
 </head>
@@ -136,28 +140,94 @@ async function choosePlan(id){
   enter();
 }
 
-// ===== التاجر: الكتالوج =====
+// ===== التاجر =====
+let MTAB = "cat", ORDERS = [], FEES = { west_bank: 20, israel: 30 }, CUR = null;
+const OST = { new: "جديدة", confirmed: "مؤكدة", shipping: "قيد التوصيل", delivered: "تم التسليم", cancelled: "ملغية" };
+const OSTEP = { new: 0, confirmed: 1, shipping: 2, delivered: 3, cancelled: -1 };
 async function merchantView(){
-  const [c, p] = await Promise.all([
+  const [c, p, s] = await Promise.all([
     sb.from("categories").select("name").order("id"),
-    sb.from("products").select("*, categories(name)").order("id")
+    sb.from("products").select("*, categories(name)").eq("status", "approved").order("id"),
+    sb.from("settings").select("key,value").like("key", "delivery_fee_%")
   ]);
   if(p.error) return fail(p.error.message);
   CATS = ["الكل"].concat((c.data || []).map(x => x.name)); PRODUCTS = p.data || [];
-  drawCatalog();
+  (s.data || []).forEach(r => { FEES[r.key.replace("delivery_fee_", "")] = Number(r.value); });
+  if(!(await loadOrders())) return;
+  drawMerchant();
 }
-function drawCatalog(){
+async function loadOrders(){
+  const { data, error } = await sb.from("orders").select("*, order_items(qty, sale_price, wholesale_price, products(name))").order("id", { ascending: false });
+  if(error){ fail(error.message); return false; }
+  ORDERS = data || []; return true;
+}
+const itemsTotal = o => o.order_items.reduce((a, i) => a + i.sale_price * i.qty, 0);
+const orderProfit = o => o.order_items.reduce((a, i) => a + (i.sale_price - i.wholesale_price) * i.qty, 0);
+function drawMerchant(){
   const d = new Date(SUB.free_until), free = d > new Date() ? "الشهر المجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() : "";
-  const list = PRODUCTS.filter(x => CAT === "الكل" || (x.categories && x.categories.name === CAT));
+  const T = [["cat", "الكتالوج"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["pro", "الأرباح"]];
   show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span> ' + (free ? '<span class="sub">' + free + '</span>' : '') + '</div>' +
-  '<h1>الكتالوج</h1><div class="chips">' + CATS.map(x => '<button class="chip ' + (CAT === x ? "on" : "") + '" onclick="CAT=\'' + x + '\';drawCatalog()">' + x + '</button>').join("") + '</div>' +
+  '<div class="tabs">' + T.map(t => '<button class="' + (MTAB === t[0] ? "on" : "") + '" onclick="MTAB=\'' + t[0] + '\';drawMerchant()">' + t[1] + '</button>').join("") + '</div>' +
+  (MTAB === "cat" ? catalogHTML() : MTAB === "ord" ? ordersHTML() : profitHTML()) + '</div>');
+}
+function catalogHTML(){
+  const list = PRODUCTS.filter(x => CAT === "الكل" || (x.categories && x.categories.name === CAT));
+  return '<div class="chips">' + CATS.map(x => '<button class="chip ' + (CAT === x ? "on" : "") + '" onclick="CAT=\'' + x + '\';drawMerchant()">' + x + '</button>').join("") + '</div>' +
   (list.length ? '<div class="grid">' + list.map(x => {
     const cat = x.categories ? x.categories.name : "";
     return '<div class="card pc"><div class="sq">' + (ICON[cat] || "📦") + '</div><h3>' + esc(x.name) + '</h3><div class="sub">' + esc(cat) + '</div>' +
     '<div class="pr"><span>جملة <b>' + money(x.wholesale_price) + '</b></span><span>بيع <b>' + money(x.suggested_price) + '</b></span></div>' +
-    '<div class="mg">ربحك ' + money(x.suggested_price - x.wholesale_price) + '</div>' + (x.stock > 0 ? '' : '<div class="out" style="margin:0">نفد من المخزون</div>') + '</div>';
-  }).join("") + '</div>' : '<div class="card"><p class="sub">ما في منتجات معروضة بعد. بمجرد ما يضيف الموردون منتجاتهم وتوافق عليها الإدارة، رح تظهر هون.</p></div>') +
-  '<p class="sub" style="margin-top:16px">إنشاء الطلبيات وتتبّعها: المرحلة الثانية.</p></div>');
+    '<div class="mg">ربحك ' + money(x.suggested_price - x.wholesale_price) + '</div>' +
+    (x.stock > 0 ? '<button class="btn full" onclick="orderForm(' + x.id + ')">طلبية جديدة</button>' : '<div class="out" style="margin-top:auto">نفد من المخزون</div>') + '</div>';
+  }).join("") + '</div>' : '<div class="card"><p class="sub">ما في منتجات معروضة بعد.</p></div>');
+}
+function orderForm(id){
+  CUR = PRODUCTS.find(x => x.id === id); if(!CUR) return;
+  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawMerchant()">رجوع للكتالوج</button></div><h1>طلبية: ' + esc(CUR.name) + '</h1>' +
+  '<div class="card"><div class="two"><div><label for="cn">اسم الزبون</label><input id="cn"></div><div><label for="cp">جوال الزبون</label><input id="cp" type="tel" inputmode="tel"></div>' +
+  '<div><label for="ca">المنطقة</label><select id="ca" onchange="upd()"><option value="west_bank">الضفة الغربية</option><option value="israel">الداخل</option></select></div><div><label for="cc">المدينة</label><input id="cc"></div></div>' +
+  '<label for="cad">العنوان بالتفصيل</label><input id="cad">' +
+  '<div class="two"><div><label for="cq">الكمية (المتوفر ' + CUR.stock + ')</label><input id="cq" type="number" min="1" max="' + CUR.stock + '" value="1" oninput="upd()"></div><div><label for="cs">سعر البيع للزبون (₪)</label><input id="cs" type="number" min="' + CUR.wholesale_price + '" value="' + CUR.suggested_price + '" oninput="upd()"></div></div>' +
+  '<div class="card" style="margin:12px 0 0;background:var(--bg)" id="sum"></div><div class="out" id="err"></div><button class="btn full" id="go" onclick="submitOrder()">إضافة الطلبية</button></div></div>');
+  upd();
+}
+function ov(){ return { qty: Math.max(1, Math.floor(+$("cq").value) || 1), price: +$("cs").value || 0, area: $("ca").value }; }
+function upd(){
+  const v = ov(), fee = FEES[v.area] || 0, tot = v.qty * v.price;
+  $("sum").innerHTML = '<div class="row"><span>ثمن المنتجات</span><b>' + money(tot) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(fee) + '</b></div><div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot + fee) + '</b></div><div class="row"><span>ربحك</span><b class="mg">' + money((v.price - CUR.wholesale_price) * v.qty) + '</b></div>';
+}
+async function submitOrder(){
+  const v = ov(), g = id => $(id).value.trim();
+  if(!g("cn") || !g("cc") || !g("cad")) return setErr("اكتب اسم الزبون والمدينة والعنوان.");
+  if(g("cp").replace(/\D/g, "").length < 9) return setErr("جوال الزبون لازم يكون 9 أرقام على الأقل.");
+  if(v.price < CUR.wholesale_price) return setErr("سعر البيع أقل من سعر الجملة (" + money(CUR.wholesale_price) + "). ارفع السعر.");
+  if(v.qty > CUR.stock) return setErr("الكمية المتوفرة عند المورد: " + CUR.stock + " فقط.");
+  $("go").disabled = true;
+  const { error } = await sb.rpc("create_order", { p_customer_name: g("cn"), p_customer_phone: g("cp"), p_area: v.area, p_city: g("cc"), p_address: g("cad"), p_items: [{ product_id: CUR.id, qty: v.qty, sale_price: v.price }] });
+  if(error){ $("go").disabled = false; return setErr(error.code === "PGRST202" ? "لازم تنفّذ ملف SQL الخاص بالمرحلة الثانية أولاً بـSupabase." : error.message); }
+  MTAB = "ord"; await merchantView();
+}
+function ordersHTML(){
+  if(!ORDERS.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في طلبيات بعد. اختر منتجاً من الكتالوج وأنشئ أول طلبية.</p></div>';
+  return ORDERS.map(o => {
+    const st = OSTEP[o.status], tot = itemsTotal(o) + Number(o.delivery_fee);
+    return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + o.id + ' · ' + esc(o.customer_name) + '</b><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div>' +
+    '<div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "منتج") + ' × ' + i.qty).join("، ") + ' · ' + esc(o.city) + '</div>' +
+    (st >= 0 ? '<div class="steps">' + [0, 1, 2, 3].map(i => '<i class="' + (i <= st ? "on" : "") + '"></i>').join("") + '</div>' : '') +
+    '<div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot) + '</b></div>' +
+    '<div class="row"><span class="mg">ربحك ' + money(orderProfit(o)) + '</span>' + (o.status === "new" ? '<button class="btn" onclick="confirmOrder(' + o.id + ')">تأكيد الطلبية</button>' : '') + '</div></div>';
+  }).join("") + '<p class="sub" style="margin-top:12px">بعد التأكيد، الإدارة بتسلّم الطلبية لشركة التوصيل.</p>';
+}
+async function confirmOrder(id){
+  const { error } = await sb.rpc("confirm_order", { o_id: id });
+  if(error) return alert(error.message);
+  if(await loadOrders()) drawMerchant();
+}
+function profitHTML(){
+  let done = 0, wait = 0, n = 0;
+  ORDERS.forEach(o => { if(o.status === "cancelled") return; n++; (o.status === "delivered" ? done += orderProfit(o) : wait += orderProfit(o)); });
+  return '<div class="card" style="margin-top:12px"><div class="sub">أرباح محقّقة (طلبيات مسلّمة)</div><div style="font-size:30px;font-weight:700" class="mg">' + money(done) + '</div><div class="row" style="margin-top:8px"><span class="sub">أرباح معلّقة حتى التسليم</span><b>' + money(wait) + '</b></div><div class="row"><span class="sub">عدد الطلبيات</span><b>' + n + '</b></div></div>' +
+  '<div class="card"><b>مستواك: ' + (TIER[ME.tier] || ME.tier) + '</b><p class="sub">المستوى بيتحدّث كل 6 أشهر حسب مبيعاتك، وكل ما ارتفع زادت الخصومات والمزايا.</p></div>';
 }
 
 // ===== المورد والإدارة (مؤقت، قيد البناء) =====
