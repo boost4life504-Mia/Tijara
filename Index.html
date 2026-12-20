@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>المخزن التجاري</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1f4f0;--sf:#fff;--ink:#16262b;--mut:#5d6f73;--ln:#dde5df;--pri:#0e5c4d;--onp:#fff;--acc:#c98a0a;--accbg:#fbf0d4;--ok:#1b7a43;--okbg:#dff2e4;--bad:#a8321f;--f:"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1a1d;--sf:#18272b;--ink:#e8efec;--mut:#9bb0b3;--ln:#27393d;--pri:#4cc2a5;--onp:#06201a;--acc:#e8b44a;--accbg:#3a2f12;--ok:#6fd18f;--okbg:#17341f;--bad:#ff8b78}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.6 var(--f);padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px 40px}
+.narrow{max-width:520px;margin:0 auto}
+header{background:var(--sf);border-bottom:1px solid var(--ln)}
+.hd{max-width:1000px;margin:0 auto;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hd b{font-size:17px}
+h1{font-size:22px;margin:20px 0 4px}
+h2{font-size:16px;margin:0 0 8px}
+.sub{color:var(--mut);font-size:13px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:10px;padding:16px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 3px}
+input,select{font:inherit;padding:10px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+.btn{font:inherit;font-weight:500;border:0;border-radius:8px;padding:10px 18px;background:var(--pri);color:var(--onp);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri)}
+.btn.full{width:100%;margin-top:14px}
+.btn:disabled{opacity:.5}
+.tabs{display:flex;gap:6px;margin:16px 0 4px}
+.tabs button,.chip,.role{font:inherit;cursor:pointer;border:1px solid var(--ln);background:var(--sf);color:var(--ink);border-radius:99px;padding:6px 16px}
+.tabs button{flex:1;border-radius:8px;padding:9px}
+.on{background:var(--pri)!important;color:var(--onp)!important;border-color:var(--pri)!important}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 12px}
+.out{color:var(--bad);font-size:13px;font-weight:500;margin-top:10px}
+.msg{background:var(--okbg);color:var(--ok);border-radius:8px;padding:10px 12px;margin-top:10px;font-weight:500}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0}
+.chip{white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px}
+.pc{margin:0;display:flex;flex-direction:column;gap:2px;padding:12px}
+.pc h3{margin:6px 0 0;font-size:15px}
+.sq{aspect-ratio:1;border-radius:8px;background:var(--bg);display:grid;place-items:center;font-size:60px}
+.pr{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;margin-top:4px}
+.mg{color:var(--ok);font-weight:700}
+.st{font-size:12px;padding:2px 10px;border-radius:99px;background:var(--accbg);color:var(--acc);font-weight:500}
+.st.g{background:var(--okbg);color:var(--ok)}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.plan{padding:14px;border:2px solid var(--ln);border-radius:10px;background:var(--sf)}
+.plan .p{font-size:20px;font-weight:700;color:var(--pri);margin:4px 0}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+// ===== إعدادات الربط (مفتاح عام، آمن للنشر) =====
+const SUPABASE_URL = "https://douwhdxdoqktxdocbzua.supabase.co";
+const SUPABASE_KEY = "sb_publishable_VY2Fxj8-qKfEuMex_AWgWA_Mvy7jI78";
+// =================================================
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money = n => Number(n).toLocaleString("en-US") + " ₪";
+const ICON = {"إلكترونيات":"🔌","منزل":"🏠","ملابس":"👕","عناية":"🧴"};
+const TIER = {bronze:"برونزي",silver:"فضي",gold:"ذهبي"};
+let ME = null, SUB = null, TAB = "login", ROLE = "merchant", CAT = "الكل", PRODUCTS = [], CATS = [], NOTE = "";
+
+function show(h){ $("app").innerHTML = h; window.scrollTo(0,0); }
+function hdr(){
+  return '<header><div class="hd"><b>المخزن التجاري</b><span><span class="sub">' + esc(ME.business_name || ME.full_name) + '</span> <button class="btn ghost" style="padding:5px 12px" onclick="logout()">خروج</button></span></div></header>';
+}
+function fail(msg){ show('<div class="wrap narrow"><h1>صار خطأ</h1><div class="card"><div class="out">' + esc(msg) + '</div><button class="btn full" onclick="logout()">العودة لتسجيل الدخول</button></div></div>'); }
+async function logout(){ await sb.auth.signOut(); ME = null; SUB = null; TAB = "login"; authView(); }
+
+// ===== الدخول والتسجيل =====
+function authView(){
+  const login = TAB === "login";
+  show('<div class="wrap narrow"><h1>المخزن التجاري</h1><div class="sub">منصة الجملة للتجار والموردين. الشهر الأول مجاني.</div>' +
+  '<div class="tabs"><button class="' + (login ? "on" : "") + '" onclick="TAB=\'login\';authView()">تسجيل الدخول</button><button class="' + (!login ? "on" : "") + '" onclick="TAB=\'signup\';authView()">حساب جديد</button></div><div class="card">' +
+  (login ?
+    '<label for="e">الإيميل</label><input id="e" type="email" autocomplete="email"><label for="p">كلمة المرور</label><input id="p" type="password" autocomplete="current-password"><div class="out" id="err"></div>' + (NOTE ? '<div class="msg">' + esc(NOTE) + '</div>' : '') + '<button class="btn full" onclick="doLogin()">دخول</button>' :
+    '<div style="display:flex;gap:8px"><button class="role chip ' + (ROLE === "merchant" ? "on" : "") + '" style="flex:1;border-radius:8px" onclick="ROLE=\'merchant\';authView()">تاجر</button><button class="role chip ' + (ROLE === "supplier" ? "on" : "") + '" style="flex:1;border-radius:8px" onclick="ROLE=\'supplier\';authView()">مورد</button></div>' +
+    '<div class="two"><div><label for="n">الاسم الكامل</label><input id="n" autocomplete="name"></div><div><label for="b">' + (ROLE === "merchant" ? "اسم المتجر أو المحل" : "اسم الشركة") + '</label><input id="b"></div>' +
+    '<div><label for="ph">رقم الجوال</label><input id="ph" type="tel" autocomplete="tel"></div><div><label for="a">المنطقة</label><select id="a"><option value="west_bank">الضفة الغربية</option><option value="israel">الداخل</option></select></div>' +
+    '<div><label for="c">المدينة</label><input id="c"></div><div></div>' +
+    '<div><label for="e">الإيميل</label><input id="e" type="email" autocomplete="email"></div><div><label for="p">كلمة المرور (6 خانات على الأقل)</label><input id="p" type="password" autocomplete="new-password"></div></div>' +
+    '<div class="out" id="err"></div><button class="btn full" onclick="doSignup()">إنشاء الحساب</button>') +
+  '</div></div>');
+}
+function setErr(t){ $("err").textContent = t; }
+async function doLogin(){
+  const email = $("e").value.trim().toLowerCase(), password = $("p").value;
+  if(!email || !password) return setErr("اكتب الإيميل وكلمة المرور.");
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if(error) return setErr(error.message.includes("Email not confirmed") ? "لازم تأكد إيميلك أولاً من الرسالة اللي وصلتك." : "الإيميل أو كلمة المرور غير صحيحة.");
+  NOTE = ""; enter();
+}
+async function doSignup(){
+  const v = id => $(id).value.trim();
+  const d = { role: ROLE, full_name: v("n"), business_name: v("b"), phone: v("ph"), area: $("a").value, city: v("c") };
+  const email = v("e").toLowerCase(), password = $("p").value;
+  if(!d.full_name || !d.business_name || !d.city || !email) return setErr("عبّي كل الخانات.");
+  if(d.phone.replace(/\D/g,"").length < 9) return setErr("رقم الجوال لازم يكون 9 أرقام على الأقل.");
+  if(password.length < 6) return setErr("كلمة المرور لازم تكون 6 خانات على الأقل.");
+  const { data, error } = await sb.auth.signUp({ email, password, options: { data: d } });
+  if(error) return setErr(error.message);
+  if(!data.session){ NOTE = "تم إنشاء الحساب. افتح إيميلك واضغط رابط التأكيد، وبعدها سجّل الدخول."; TAB = "login"; return authView(); }
+  enter();
+}
+
+// ===== التوجيه حسب نوع الحساب =====
+async function enter(){
+  show('<p class="sub" style="padding:24px">جاري التحميل...</p>');
+  const { data: { user } } = await sb.auth.getUser();
+  if(!user) return authView();
+  const { data: p, error } = await sb.from("profiles").select("*").eq("id", user.id).single();
+  if(error || !p) return fail("تعذر تحميل حسابك. " + (error ? error.message : ""));
+  ME = p;
+  if(p.role === "admin") return adminView();
+  const { data: s } = await sb.from("subscriptions").select("*, plans(*)").eq("user_id", p.id).eq("status", "active").order("created_at", { ascending: false }).limit(1);
+  SUB = s && s[0];
+  if(!SUB) return planView();
+  return p.role === "merchant" ? merchantView() : supplierView();
+}
+
+// ===== اختيار الباقة =====
+async function planView(){
+  const { data: plans, error } = await sb.from("plans").select("*").eq("role", ME.role).order("id");
+  if(error) return fail(error.message);
+  show(hdr() + '<div class="wrap"><h1>اختر باقتك</h1><div class="sub">أول شهر مجاني على أي باقة، وبتقدر تغيّرها لاحقاً.</div><div class="plans" style="margin-top:14px">' +
+    plans.map(p => '<div class="plan"><b>' + esc(p.name) + '</b><div class="p">' + money(p.price) + ' / ' + (p.period === "year" ? "سنة" : "شهر") + '</div><div class="sub">' + (p.product_limit ? "حتى " + p.product_limit + " منتج" : (ME.role === "supplier" ? "منتجات بلا حد" : "مزايا حسب الباقة")) + '</div><button class="btn full" onclick="choosePlan(' + p.id + ')">اختيار</button></div>').join("") +
+    '</div><div class="out" id="err"></div></div>');
+}
+async function choosePlan(id){
+  const { error } = await sb.from("subscriptions").insert({ user_id: ME.id, plan_id: id });
+  if(error) return setErr(error.message);
+  enter();
+}
+
+// ===== التاجر: الكتالوج =====
+async function merchantView(){
+  const [c, p] = await Promise.all([
+    sb.from("categories").select("name").order("id"),
+    sb.from("products").select("*, categories(name)").order("id")
+  ]);
+  if(p.error) return fail(p.error.message);
+  CATS = ["الكل"].concat((c.data || []).map(x => x.name)); PRODUCTS = p.data || [];
+  drawCatalog();
+}
+function drawCatalog(){
+  const d = new Date(SUB.free_until), free = d > new Date() ? "الشهر المجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() : "";
+  const list = PRODUCTS.filter(x => CAT === "الكل" || (x.categories && x.categories.name === CAT));
+  show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span> ' + (free ? '<span class="sub">' + free + '</span>' : '') + '</div>' +
+  '<h1>الكتالوج</h1><div class="chips">' + CATS.map(x => '<button class="chip ' + (CAT === x ? "on" : "") + '" onclick="CAT=\'' + x + '\';drawCatalog()">' + x + '</button>').join("") + '</div>' +
+  (list.length ? '<div class="grid">' + list.map(x => {
+    const cat = x.categories ? x.categories.name : "";
+    return '<div class="card pc"><div class="sq">' + (ICON[cat] || "📦") + '</div><h3>' + esc(x.name) + '</h3><div class="sub">' + esc(cat) + '</div>' +
+    '<div class="pr"><span>جملة <b>' + money(x.wholesale_price) + '</b></span><span>بيع <b>' + money(x.suggested_price) + '</b></span></div>' +
+    '<div class="mg">ربحك ' + money(x.suggested_price - x.wholesale_price) + '</div>' + (x.stock > 0 ? '' : '<div class="out" style="margin:0">نفد من المخزون</div>') + '</div>';
+  }).join("") + '</div>' : '<div class="card"><p class="sub">ما في منتجات معروضة بعد. بمجرد ما يضيف الموردون منتجاتهم وتوافق عليها الإدارة، رح تظهر هون.</p></div>') +
+  '<p class="sub" style="margin-top:16px">إنشاء الطلبيات وتتبّعها: المرحلة الثانية.</p></div>');
+}
+
+// ===== المورد والإدارة (مؤقت، قيد البناء) =====
+async function supplierView(){
+  const { count } = await sb.from("products").select("id", { count: "exact", head: true }).eq("supplier_id", ME.id);
+  show(hdr() + '<div class="wrap narrow"><h1>بوابة المورد</h1><div class="card"><div class="row"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span></div><p>عدد منتجاتك: <b>' + (count || 0) + '</b></p><p class="sub">إضافة المنتجات وإدارة المخزون والطلبات: المرحلة الرابعة.</p></div></div>');
+}
+async function adminView(){
+  const q = st => sb.from("products").select("id", { count: "exact", head: true }).eq("status", st);
+  const [a, b, c] = await Promise.all([q("pending"), q("approved"), sb.from("profiles").select("id", { count: "exact", head: true })]);
+  show(hdr() + '<div class="wrap narrow"><h1>لوحة الإدارة</h1><div class="card"><p>منتجات بانتظار الموافقة: <b>' + (a.count || 0) + '</b></p><p>منتجات معروضة: <b>' + (b.count || 0) + '</b></p><p>عدد الحسابات: <b>' + (c.count || 0) + '</b></p><p class="sub">إدارة الطلبات والموافقات والتحصيل: المرحلة الثالثة.</p></div></div>');
+}
+
+(async function(){ const { data: { session } } = await sb.auth.getSession(); session ? enter() : authView(); })();
+</script>
+</body>
+</html>
