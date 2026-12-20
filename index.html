@@ -235,11 +235,70 @@ async function supplierView(){
   const { count } = await sb.from("products").select("id", { count: "exact", head: true }).eq("supplier_id", ME.id);
   show(hdr() + '<div class="wrap narrow"><h1>بوابة المورد</h1><div class="card"><div class="row"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span></div><p>عدد منتجاتك: <b>' + (count || 0) + '</b></p><p class="sub">إضافة المنتجات وإدارة المخزون والطلبات: المرحلة الرابعة.</p></div></div>');
 }
+// ===== الإدارة =====
+let ATAB = "ov", AD = {};
 async function adminView(){
-  const q = st => sb.from("products").select("id", { count: "exact", head: true }).eq("status", st);
-  const [a, b, c] = await Promise.all([q("pending"), q("approved"), sb.from("profiles").select("id", { count: "exact", head: true })]);
-  show(hdr() + '<div class="wrap narrow"><h1>لوحة الإدارة</h1><div class="card"><p>منتجات بانتظار الموافقة: <b>' + (a.count || 0) + '</b></p><p>منتجات معروضة: <b>' + (b.count || 0) + '</b></p><p>عدد الحسابات: <b>' + (c.count || 0) + '</b></p><p class="sub">إدارة الطلبات والموافقات والتحصيل: المرحلة الثالثة.</p></div></div>');
+  const [o, p, c, l, pf] = await Promise.all([
+    sb.from("orders").select("*, merchant:profiles!merchant_id(business_name, full_name), order_items(qty, sale_price, wholesale_price, products(name), supplier:profiles!supplier_id(business_name))").order("id", { ascending: false }),
+    sb.from("products").select("*, categories(name), supplier:profiles!supplier_id(business_name)").eq("status", "pending").order("id"),
+    sb.from("couriers").select("*").order("id"),
+    sb.from("ledger").select("*"),
+    sb.from("profiles").select("id, business_name, full_name, role")
+  ]);
+  const bad = [o, p, c, l, pf].find(x => x.error); if(bad) return fail(bad.error.message);
+  AD = { orders: o.data || [], pending: p.data || [], couriers: c.data || [], ledger: l.data || [], profiles: pf.data || [] };
+  drawAdmin();
 }
+function drawAdmin(){
+  const T = [["ov", "نظرة عامة"], ["ord", "الطلبات (" + AD.orders.filter(o => o.status !== "delivered" && o.status !== "cancelled").length + ")"], ["prd", "المنتجات (" + AD.pending.length + ")"], ["acc", "الحسابات"]];
+  show(hdr() + '<div class="wrap"><div class="tabs">' + T.map(t => '<button class="' + (ATAB === t[0] ? "on" : "") + '" onclick="ATAB=\'' + t[0] + '\';drawAdmin()">' + t[1] + '</button>').join("") + '</div>' +
+    (ATAB === "ov" ? aOverview() : ATAB === "ord" ? aOrders() : ATAB === "prd" ? aProducts() : aAccounts()) + '</div>');
+}
+const lsum = k => AD.ledger.filter(x => x.kind === k).reduce((a, x) => a + Number(x.amount), 0);
+function kp(l, v, c){ return '<div class="card" style="margin:0"><div class="sub">' + l + '</div><div style="font-size:24px;font-weight:700" class="' + (c || "") + '">' + v + '</div></div>'; }
+function aOverview(){
+  const O = AD.orders, n = s => O.filter(o => o.status === s).length, del = O.filter(o => o.status === "delivered");
+  const sales = del.reduce((a, o) => a + itemsTotal(o), 0), wait = del.filter(o => !o.cod_received).reduce((a, o) => a + itemsTotal(o) + Number(o.delivery_fee), 0);
+  return '<div class="two" style="margin-top:14px;gap:12px">' + kp("طلبات بانتظار الشحن", n("confirmed"), n("confirmed") ? "mg" : "") + kp("طلبات قيد التوصيل", n("shipping")) + kp("مبيعات مسلّمة", money(sales)) + kp("بانتظار التحصيل من التوصيل", money(wait)) +
+    kp("منتجات بانتظار الموافقة", AD.pending.length) + kp("ربح المنصة (بعد التسوية)", money(lsum("platform_exit") + lsum("platform_delivery")), "mg") + '</div>' +
+    '<p class="sub" style="margin-top:14px">إجمالي الطلبيات: ' + O.length + ' · عدد الحسابات: ' + AD.profiles.length + '</p>';
+}
+function aOrders(){
+  const list = AD.orders.filter(o => o.status !== "cancelled");
+  if(!list.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في طلبيات بعد.</p></div>';
+  return list.map(o => {
+    const tot = itemsTotal(o) + Number(o.delivery_fee), m = o.merchant ? (o.merchant.business_name || o.merchant.full_name) : "—";
+    let act = "";
+    if(o.status === "new") act = '<span class="sub">بانتظار تأكيد التاجر</span>';
+    else if(o.status === "confirmed") act = '<div class="two"><div><label for="co' + o.id + '">شركة التوصيل</label><select id="co' + o.id + '"><option value="">اختر</option>' + AD.couriers.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div><div><label for="tr' + o.id + '">رقم التتبع (اختياري)</label><input id="tr' + o.id + '"></div></div><button class="btn full" onclick="aShip(' + o.id + ')">تسليم لشركة التوصيل</button>';
+    else if(o.status === "shipping") act = '<button class="btn full" onclick="aDeliver(' + o.id + ')">تم التسليم للزبون</button>';
+    else if(o.status === "delivered") act = o.cod_received ? '<span class="st g">تمت التسوية</span>' : '<button class="btn full" onclick="aSettle(' + o.id + ')">تأكيد استلام ' + money(tot) + ' من شركة التوصيل</button>';
+    const co = AD.couriers.find(c => c.id === o.courier_id);
+    return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + o.id + ' · ' + esc(m) + '</b><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div>' +
+      '<div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "منتج") + ' × ' + i.qty + ' (' + esc(i.supplier ? i.supplier.business_name : "") + ')').join("، ") + '</div>' +
+      '<div class="sub">الزبون: ' + esc(o.customer_name) + ' · ' + esc(o.customer_phone) + ' · ' + esc(o.city) + '، ' + esc(o.address) + '</div>' +
+      (co ? '<div class="sub">' + esc(co.name) + (o.tracking_no ? ' · تتبع ' + esc(o.tracking_no) : '') + '</div>' : '') +
+      '<div class="row"><span>المبلغ المطلوب تحصيله</span><b>' + money(tot) + '</b></div>' + act + '</div>';
+  }).join("");
+}
+function aProducts(){
+  if(!AD.pending.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في منتجات بانتظار الموافقة.</p></div>';
+  return AD.pending.map(p => '<div class="card" style="margin-top:12px"><div class="row"><b>' + esc(p.name) + '</b><span class="st">بانتظار الموافقة</span></div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div><div class="row"><span>جملة <b>' + money(p.wholesale_price) + '</b> · بيع مقترح <b>' + money(p.suggested_price) + '</b> · مخزون ' + p.stock + '</span></div><div class="row"><button class="btn" onclick="aReview(' + p.id + ',true)">موافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button></div></div>').join("");
+}
+function aAccounts(){
+  const nm = id => { const p = AD.profiles.find(x => x.id === id); return p ? (p.business_name || p.full_name) : "—"; };
+  const by = k => { const m = {}; AD.ledger.filter(x => x.kind === k).forEach(x => { m[x.user_id] = (m[x.user_id] || 0) + Number(x.amount); }); return Object.entries(m); };
+  const list = (t, k) => '<div class="card" style="margin-top:12px"><b>' + t + '</b>' + (by(k).length ? by(k).map(e => '<div class="row"><span>' + esc(nm(e[0])) + '</span><b>' + money(e[1]) + '</b></div>').join("") : '<p class="sub">لا يوجد بعد.</p>') + '</div>';
+  return '<div class="card" style="margin-top:12px"><b>ربح المنصة</b><div class="row"><span>ربح الخروج (البيع)</span><b>' + money(lsum("platform_exit")) + '</b></div><div class="row"><span>ربح التوصيل</span><b>' + money(lsum("platform_delivery")) + '</b></div><div class="row"><span>المجموع</span><b class="mg">' + money(lsum("platform_exit") + lsum("platform_delivery")) + '</b></div></div>' +
+    '<div class="card" style="margin-top:12px"><div class="row"><b>مستحق لشركات التوصيل</b><b>' + money(lsum("courier_share")) + '</b></div></div>' +
+    list("مستحقات الموردين", "supplier_payout") + list("أرباح التجار", "merchant_profit") +
+    '<p class="sub" style="margin-top:12px">الأرقام بتظهر بعد تأكيد استلام المبلغ من شركة التوصيل لكل طلبية. تسجيل دفع المستحقات: لاحقاً.</p>';
+}
+async function aUpd(id, patch){ const { error } = await sb.from("orders").update(patch).eq("id", id); if(error) return alert(error.message); adminView(); }
+async function aShip(id){ const c = $("co" + id).value; if(!c) return alert("اختر شركة التوصيل أولاً."); await aUpd(id, { status: "shipping", courier_id: +c, tracking_no: $("tr" + id).value.trim() || null }); }
+async function aDeliver(id){ await aUpd(id, { status: "delivered" }); }
+async function aSettle(id){ const { error } = await sb.rpc("settle_order", { o_id: id }); if(error) return alert(error.code === "PGRST202" ? "نفّذ ملف SQL الخاص بالمرحلة الثالثة أولاً بـSupabase." : error.message); adminView(); }
+async function aReview(id, ok){ const { error } = await sb.rpc("review_product", { p_id: id, p_approve: ok }); if(error) return alert(error.message); adminView(); }
 
 (async function(){ const { data: { session } } = await sb.auth.getSession(); session ? enter() : authView(); })();
 </script>
