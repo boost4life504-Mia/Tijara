@@ -433,11 +433,11 @@ async function aiFill(inp){
     const o = await shrink(f);
     if(o.ext !== "jpg"){ st.textContent = "تعذر قراءة هذه الصورة. جرّب صورة ثانية."; return; }
     if(PFBASE + PF.length < MAXIMG){ PF.push({ f, u: URL.createObjectURL(f) }); renderPV(); }
-    const { data, error } = await sb.functions.invoke("ai-product", { body: { image: await blobB64(o.blob), media_type: "image/jpeg", categories: SCATS.map(c => c.name) } });
+    const { data, error } = await sb.functions.invoke("hyper-service", { body: { image: await blobB64(o.blob), media_type: "image/jpeg", categories: SCATS.map(c => c.name) } });
     if(error){
       let m = error.message || "";
       try { const j = await error.context.json(); if(j && j.error) m = j.error; } catch(_) {}
-      st.textContent = /not found|404/i.test(m) ? "ميزة الذكاء الاصطناعي لسا ما انفعّلت بالنظام (دالة ai-product)." : "تعذر التعرّف: " + m; return;
+      st.textContent = /not found|404/i.test(m) ? "ميزة الذكاء الاصطناعي لسا ما انفعّلت بالنظام (دالة hyper-service)." : "تعذر التعرّف: " + m; return;
     }
     if(data.error){ st.textContent = data.error; return; }
     if(data.name) $("sn").value = data.name;
