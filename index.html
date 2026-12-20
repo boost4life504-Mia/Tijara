@@ -215,7 +215,7 @@ function ordersHTML(){
     '<div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "منتج") + ' × ' + i.qty).join("، ") + ' · ' + esc(o.city) + '</div>' +
     (st >= 0 ? '<div class="steps">' + [0, 1, 2, 3].map(i => '<i class="' + (i <= st ? "on" : "") + '"></i>').join("") + '</div>' : '') +
     '<div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot) + '</b></div>' +
-    '<div class="row"><span class="mg">ربحك ' + money(orderProfit(o)) + '</span>' + (o.status === "new" ? '<button class="btn" onclick="confirmOrder(' + o.id + ')">تأكيد الطلبية</button>' : '') + '</div></div>';
+    '<div class="row"><span class="mg">ربحك ' + money(orderProfit(o)) + '</span><span style="display:flex;gap:8px">' + ((o.status === "new" || o.status === "confirmed") ? '<button class="btn ghost" onclick="editOrder(' + o.id + ',\'m\')">تعديل</button>' : '') + (o.status === "new" ? '<button class="btn" onclick="confirmOrder(' + o.id + ')">تأكيد الطلبية</button>' : '') + '</span></div></div>';
   }).join("") + '<p class="sub" style="margin-top:12px">بعد التأكيد، الإدارة بتسلّم الطلبية لشركة التوصيل.</p>';
 }
 async function confirmOrder(id){
@@ -228,6 +228,44 @@ function profitHTML(){
   ORDERS.forEach(o => { if(o.status === "cancelled") return; n++; (o.status === "delivered" ? done += orderProfit(o) : wait += orderProfit(o)); });
   return '<div class="card" style="margin-top:12px"><div class="sub">أرباح محقّقة (طلبيات مسلّمة)</div><div style="font-size:30px;font-weight:700" class="mg">' + money(done) + '</div><div class="row" style="margin-top:8px"><span class="sub">أرباح معلّقة حتى التسليم</span><b>' + money(wait) + '</b></div><div class="row"><span class="sub">عدد الطلبيات</span><b>' + n + '</b></div></div>' +
   '<div class="card"><b>مستواك: ' + (TIER[ME.tier] || ME.tier) + '</b><p class="sub">المستوى بيتحدّث كل 6 أشهر حسب مبيعاتك، وكل ما ارتفع زادت الخصومات والمزايا.</p></div>';
+}
+
+// ===== تعديل الطلبية =====
+let EO = null, EMODE = "m";
+function editOrder(id, mode){
+  EMODE = mode; EO = (mode === "a" ? AD.orders : ORDERS).find(o => o.id === id); if(!EO) return;
+  const full = mode === "m" && EO.status === "new", one = EO.order_items.length === 1, it = EO.order_items[0];
+  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="' + (mode === "a" ? "drawAdmin()" : "drawMerchant()") + '">رجوع</button></div><h1>تعديل الطلبية #' + id + '</h1><div class="card">' +
+  '<div class="two"><div><label for="en">اسم الزبون</label><input id="en" value="' + esc(EO.customer_name) + '"></div><div><label for="ep">جوال الزبون</label><input id="ep" type="tel" inputmode="tel" value="' + esc(EO.customer_phone) + '"></div>' +
+  '<div><label for="ec">المدينة</label><input id="ec" value="' + esc(EO.city) + '"></div>' +
+  (full ? '<div><label for="ea">المنطقة</label><select id="ea" onchange="updE()"><option value="west_bank"' + (EO.area === "west_bank" ? " selected" : "") + '>الضفة الغربية</option><option value="israel"' + (EO.area === "israel" ? " selected" : "") + '>الداخل</option></select></div>' : '<div></div>') + '</div>' +
+  '<label for="ead">العنوان بالتفصيل</label><input id="ead" value="' + esc(EO.address) + '">' +
+  (full && one ? '<div class="two"><div><label for="eq">الكمية</label><input id="eq" type="number" min="1" value="' + it.qty + '" oninput="updE()"></div><div><label for="es">سعر البيع (₪)</label><input id="es" type="number" min="' + it.wholesale_price + '" value="' + it.sale_price + '" oninput="updE()"></div></div>' : '') +
+  (full ? '<div class="card" style="margin:12px 0 0;background:var(--bg)" id="sum"></div>' : '<p class="sub">بعد التأكيد بتقدر تعدّل بيانات الزبون والعنوان فقط. الكمية والسعر والمنطقة بتتعدّل قبل التأكيد.</p>') +
+  '<div class="out" id="err"></div><button class="btn full" id="go" onclick="saveEdit()">حفظ التعديل</button></div></div>');
+  if(full) updE();
+}
+function updE(){
+  const it = EO.order_items[0], one = EO.order_items.length === 1, fee = FEES[$("ea").value] || 0;
+  const q = one ? Math.max(1, Math.floor(+$("eq").value) || 1) : 0, p = one ? (+$("es").value || 0) : 0;
+  const tot = one ? q * p : itemsTotal(EO), prof = one ? (p - it.wholesale_price) * q : orderProfit(EO);
+  $("sum").innerHTML = '<div class="row"><span>ثمن المنتجات</span><b>' + money(tot) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(fee) + '</b></div><div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot + fee) + '</b></div><div class="row"><span>ربحك</span><b class="mg">' + money(prof) + '</b></div>';
+}
+async function saveEdit(){
+  const g = id => $(id).value.trim();
+  if(!g("en") || !g("ec") || !g("ead")) return setErr("اكتب اسم الزبون والمدينة والعنوان.");
+  if(g("ep").replace(/\D/g, "").length < 9) return setErr("جوال الزبون لازم يكون 9 أرقام على الأقل.");
+  const a = { o_id: EO.id, p_name: g("en"), p_phone: g("ep"), p_city: g("ec"), p_address: g("ead") };
+  if($("ea")) a.p_area = $("ea").value;
+  if($("eq")){
+    a.p_qty = Math.floor(+$("eq").value); a.p_price = +$("es").value;
+    if(!(a.p_qty >= 1)) return setErr("الكمية غير صحيحة.");
+    if(a.p_price < EO.order_items[0].wholesale_price) return setErr("سعر البيع أقل من سعر الجملة (" + money(EO.order_items[0].wholesale_price) + "). ارفع السعر.");
+  }
+  $("go").disabled = true;
+  const { error } = await sb.rpc("update_order", a);
+  if(error){ $("go").disabled = false; return setErr(error.code === "PGRST202" ? "نفّذ ملف SQL الخاص بتعديل الطلبية أولاً بـSupabase." : error.message); }
+  if(EMODE === "a") adminView(); else { MTAB = "ord"; await merchantView(); }
 }
 
 // ===== المورد والإدارة (مؤقت، قيد البناء) =====
@@ -278,7 +316,7 @@ function aOrders(){
       '<div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "منتج") + ' × ' + i.qty + ' (' + esc(i.supplier ? i.supplier.business_name : "") + ')').join("، ") + '</div>' +
       '<div class="sub">الزبون: ' + esc(o.customer_name) + ' · ' + esc(o.customer_phone) + ' · ' + esc(o.city) + '، ' + esc(o.address) + '</div>' +
       (co ? '<div class="sub">' + esc(co.name) + (o.tracking_no ? ' · تتبع ' + esc(o.tracking_no) : '') + '</div>' : '') +
-      '<div class="row"><span>المبلغ المطلوب تحصيله</span><b>' + money(tot) + '</b></div>' + act + '</div>';
+      '<div class="row"><span>المبلغ المطلوب تحصيله</span><b>' + money(tot) + '</b></div>' + act + (["new", "confirmed", "shipping"].includes(o.status) ? '<button class="btn ghost full" onclick="editOrder(' + o.id + ',\'a\')">تعديل بيانات الزبون</button>' : '') + '</div>';
   }).join("");
 }
 function aProducts(){
