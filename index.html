@@ -78,28 +78,39 @@ const ICON = {"إلكترونيات":"🔌","منزل":"🏠","ملابس":"👕
 const MAXIMG = 6, NEED5 = m => /product_images|description/.test(m || "") ? " — نفّذ ملف phase5.sql بـSupabase أولاً." : "";
 const imgUrl = p => sb.storage.from("products").getPublicUrl(p).data.publicUrl;
 const imgs = x => (x.product_images || []).slice().sort((a, b) => a.sort - b.sort || a.id - b.id);
-const thumb = (x, cat) => { const m = imgs(x); return m.length ? '<img src="' + esc(imgUrl(m[0].path)) + '" alt="' + esc(x.name) + '" loading="lazy">' : (ICON[cat] || "📦"); };
-function shrink(file){
+const thumb = (x, cat) => { const m = imgs(x); return m.length ? '<img src="' + esc(imgUrl(m[0].path)) + '" alt="' + esc(x.name) + '" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : (ICON[cat] || "📦"); };
+function decodeImg(file){
   return new Promise((res, rej) => {
     const im = new Image(), u = URL.createObjectURL(file);
-    im.onload = () => {
-      const k = Math.min(1, 1200 / Math.max(im.width, im.height)), c = document.createElement("canvas");
-      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
-      c.toBlob(b => b ? res(b) : rej(new Error("تعذر قراءة الصورة")), "image/jpeg", 0.82);
-    };
-    im.onerror = () => rej(new Error("الملف مو صورة صالحة"));
+    im.onload = () => { URL.revokeObjectURL(u); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("decode")); };
     im.src = u;
   });
 }
+async function shrink(file){
+  const orig = { blob: file, ext: ((file.name || "").split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "bin", type: file.type || "application/octet-stream" };
+  try {
+    let src;
+    try { src = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch(_) { src = await decodeImg(file); }
+    const w = src.width, h = src.height; if(!w || !h) return orig;
+    const k = Math.min(1, 1200 / Math.max(w, h)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.82));
+    return blob ? { blob, ext: "jpg", type: "image/jpeg" } : orig;
+  } catch(_) { return orig; }
+}
 async function uploadImgs(pid, files, base){
-  let n = 0;
+  const bad = []; let n = 0;
   for(const f of files){
-    const b = await shrink(f), path = ME.id + "/" + pid + "/" + Date.now() + "_" + n + ".jpg";
-    const up = await sb.storage.from("products").upload(path, b, { contentType: "image/jpeg" }); if(up.error) throw up.error;
-    const r = await sb.from("product_images").insert({ product_id: pid, path, sort: base + n }); if(r.error) throw r.error;
+    try {
+      const o = await shrink(f), path = ME.id + "/" + pid + "/" + Date.now() + "_" + n + "." + o.ext;
+      const up = await sb.storage.from("products").upload(path, o.blob, { contentType: o.type }); if(up.error) throw up.error;
+      const r = await sb.from("product_images").insert({ product_id: pid, path, sort: base + n }); if(r.error) throw r.error;
+    } catch(e){ bad.push((f.name || "ملف") + ": " + (e.message || e)); }
     n++;
   }
+  return bad;
 }
 const TIER = {bronze:"برونزي",silver:"فضي",gold:"ذهبي"};
 let ME = null, SUB = null, TAB = "login", ROLE = "merchant", CAT = "الكل", PRODUCTS = [], CATS = [], NOTE = "";
@@ -222,17 +233,19 @@ function setImg(i){
   $("gm").innerHTML = '<img src="' + esc(GU[i]) + '" alt="">';
   document.querySelectorAll(".tb").forEach((b, k) => b.classList.toggle("on", k === i));
 }
-function productPage(id){
-  const x = PRODUCTS.find(p => p.id === id); if(!x) return;
+function detailCard(x, foot){
   const cat = x.categories ? x.categories.name : "", m = imgs(x); GU = m.map(i => imgUrl(i.path));
-  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawMerchant()">رجوع للكتالوج</button></div>' +
-  '<div class="card" style="margin-top:12px"><div class="sq" id="gm" style="font-size:90px">' + (GU.length ? '<img src="' + esc(GU[0]) + '" alt="' + esc(x.name) + '">' : (ICON[cat] || "📦")) + '</div>' +
+  return '<div class="card" style="margin-top:12px"><div class="sq" id="gm" style="font-size:90px">' + (GU.length ? '<img src="' + esc(GU[0]) + '" alt="' + esc(x.name) + '">' : (ICON[cat] || "📦")) + '</div>' +
   (GU.length > 1 ? '<div class="thumbs">' + GU.map((u, i) => '<button class="tb ' + (i ? "" : "on") + '" onclick="setImg(' + i + ')" aria-label="صورة ' + (i + 1) + '"><img src="' + esc(u) + '" alt=""></button>').join("") + '</div>' : '') +
   '<h1 style="margin:10px 0 2px">' + esc(x.name) + '</h1><div class="sub">' + esc(cat) + '</div>' +
   '<div class="pr" style="font-size:15px;margin-top:10px"><span>سعر الجملة <b>' + money(x.wholesale_price) + '</b></span><span>بيع مقترح <b>' + money(x.suggested_price) + '</b></span></div>' +
-  '<div class="mg" style="margin:6px 0">ربحك ' + money(x.suggested_price - x.wholesale_price) + ' للقطعة</div><div class="sub">المتوفر: ' + x.stock + ' قطعة</div>' +
-  '<h2 style="margin:16px 0 0">وصف المنتج</h2><p class="desc">' + (x.description ? esc(x.description) : "ما في وصف لهذا المنتج.") + '</p>' +
-  (x.stock > 0 ? '<button class="btn full" style="margin-top:14px" onclick="orderForm(' + x.id + ')">طلبية جديدة</button>' : '<div class="out">نفد من المخزون</div>') + '</div></div>');
+  '<div class="mg" style="margin:6px 0">ربح التاجر ' + money(x.suggested_price - x.wholesale_price) + ' للقطعة</div><div class="sub">المتوفر: ' + x.stock + ' قطعة</div>' +
+  '<h2 style="margin:16px 0 0">وصف المنتج</h2><p class="desc">' + (x.description ? esc(x.description) : "ما في وصف لهذا المنتج.") + '</p>' + foot + '</div>';
+}
+function productPage(id){
+  const x = PRODUCTS.find(p => p.id === id); if(!x) return;
+  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawMerchant()">رجوع للكتالوج</button></div>' +
+  detailCard(x, x.stock > 0 ? '<button class="btn full" style="margin-top:14px" onclick="orderForm(' + x.id + ')">طلبية جديدة</button>' : '<div class="out">نفد من المخزون</div>') + '</div>');
 }
 function orderForm(id){
   CUR = PRODUCTS.find(x => x.id === id); if(!CUR) return;
@@ -340,6 +353,7 @@ async function supplierView(){
   drawSupplier();
 }
 function drawSupplier(){
+  PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = 0;
   const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
   const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["ear", "المستحقات"]];
   show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">منتجاتك: ' + used + ' من ' + (lim || "غير محدود") + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span></div>' +
@@ -351,44 +365,65 @@ function supProducts(){
     '<div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="decimal"></div><div><label for="ss">سعر البيع المقترح (₪)</label><input id="ss" type="number" min="1" inputmode="decimal"></div></div>' +
     '<label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" value="0">' +
     '<label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
-    '<label for="sf">صور المنتج (حتى ' + MAXIMG + ')</label><input id="sf" type="file" accept="image/*" multiple><div class="out" id="err"></div><button class="btn full" id="go" onclick="addProduct()">إرسال للمراجعة</button><p class="sub">أي منتج جديد بينتظر موافقة الإدارة قبل ما يظهر للتجار.</p></div>' +
+    '<label>صور المنتج (حتى ' + MAXIMG + ')</label><div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)"><div class="out" id="err"></div><button class="btn full" id="go" onclick="addProduct()">إرسال للمراجعة</button><p class="sub">أي منتج جديد بينتظر موافقة الإدارة قبل ما يظهر للتجار.</p></div>' +
     (SP.length ? SP.map(x => {
       const b = x.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : x.status === "rejected" ? '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">مرفوض</span>' : (x.stock > 0 ? '<span class="st g">معروض</span>' : '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">نفد</span>');
       const cn = x.categories ? x.categories.name : "";
-      return '<div class="card" style="margin-top:12px"><div class="row" style="justify-content:flex-start;gap:12px"><div class="sq" style="width:72px;flex:0 0 72px;font-size:32px">' + thumb(x, cn) + '</div><div style="flex:1"><div class="row"><b>' + esc(x.name) + '</b>' + b + '</div><div class="sub">' + esc(cn) + ' · جملة ' + money(x.wholesale_price) + ' · بيع مقترح ' + money(x.suggested_price) + '</div><button class="btn ghost" style="margin-top:6px;padding:4px 12px" onclick="supEdit(' + x.id + ')">الوصف والصور (' + imgs(x).length + ')</button></div></div>' +
+      return '<div class="card" style="margin-top:12px"><div class="row" style="justify-content:flex-start;gap:12px"><div class="sq" style="width:72px;flex:0 0 72px;font-size:32px;cursor:pointer" onclick="supProduct(' + x.id + ')">' + thumb(x, cn) + '</div><div style="flex:1"><div class="row"><b>' + esc(x.name) + '</b>' + b + '</div><div class="sub">' + esc(cn) + ' · جملة ' + money(x.wholesale_price) + ' · بيع مقترح ' + money(x.suggested_price) + '</div><button class="btn ghost" style="margin-top:6px;padding:4px 12px" onclick="supEdit(' + x.id + ')">الوصف والصور (' + imgs(x).length + ')</button></div></div>' +
         '<div class="row"><label class="sub" for="st' + x.id + '" style="margin:0">المخزون</label><span style="display:flex;gap:8px"><input id="st' + x.id + '" type="number" min="0" value="' + x.stock + '" style="width:90px"><button class="btn ghost" onclick="saveStock(' + x.id + ')">حفظ</button></span></div></div>';
     }).join("") : '<div class="card" style="margin-top:12px"><p class="sub">ما أضفت منتجات بعد. أضف أول منتج من النموذج فوق.</p></div>');
 }
+let PF = [], PFBASE = 0;
+function renderPV(){
+  const el = $("pv"); if(el) el.innerHTML = PF.length ? '<div class="sub">جاهزة للرفع (' + PF.length + ')</div><div class="thumbs">' + PF.map((p, i) => '<div class="th"><img src="' + p.u + '" alt="" onerror="this.style.visibility=\'hidden\'"><div class="sub" style="font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;width:96px">' + esc(p.f.name || "ملف") + '</div><button type="button" class="btn ghost" onclick="rmPF(' + i + ')">إزالة</button></div>').join("") + '</div>' : '';
+  const b = $("addb"); if(b) b.textContent = PF.length ? "+ إضافة صور أخرى" : "+ اختيار صور";
+}
+function pickFiles(inp){
+  let over = false;
+  Array.from(inp.files).forEach(f => { if(PFBASE + PF.length >= MAXIMG) over = true; else PF.push({ f, u: URL.createObjectURL(f) }); });
+  inp.value = ""; renderPV();
+  if(over) setErr("أقصى عدد للصور " + MAXIMG + "، تجاهلت الزيادة."); else if($("err")) $("err").textContent = "";
+}
+function rmPF(i){ URL.revokeObjectURL(PF[i].u); PF.splice(i, 1); renderPV(); }
 async function addProduct(){
-  const g = id => $(id).value.trim(), w = +g("sw"), s = +g("ss"), q = Math.floor(+g("sq")), files = Array.from($("sf").files);
+  const g = id => $(id).value.trim(), w = +g("sw"), s = +g("ss"), q = Math.floor(+g("sq")), files = PF.map(p => p.f);
   if(!g("sn")) return setErr("اكتب اسم المنتج.");
   if(!(w > 0) || !(s > 0)) return setErr("اكتب سعر الجملة وسعر البيع المقترح.");
   if(s < w) return setErr("سعر البيع المقترح لازم يكون مساوي أو أكبر من سعر الجملة.");
   if(!(q >= 0)) return setErr("الكمية غير صحيحة.");
-  if(files.length > MAXIMG) return setErr("أقصى عدد للصور " + MAXIMG + ".");
   $("go").disabled = true; $("go").textContent = "جارٍ الحفظ...";
   const { data, error } = await sb.from("products").insert({ supplier_id: ME.id, category_id: +g("sc"), name: g("sn"), wholesale_price: w, suggested_price: s, stock: q, description: g("sd") || null, status: "pending" }).select("id").single();
   if(error){ $("go").disabled = false; $("go").textContent = "إرسال للمراجعة"; return setErr(error.message + NEED5(error.message)); }
-  if(files.length){ try { await uploadImgs(data.id, files, 0); } catch(e){ alert("انحفظ المنتج لكن تعذر رفع الصور: " + (e.message || e) + "\nأضفها من زر الوصف والصور."); } }
-  supplierView();
+  let bad = []; if(files.length) bad = await uploadImgs(data.id, files, 0);
+  await supplierView();
+  if(bad.length) alert("انحفظ المنتج لكن تعذر رفع بعض الصور:\n" + bad.join("\n") + "\nأضفها من زر الوصف والصور.");
 }
 let EP = null;
+function supProduct(id){
+  const x = SP.find(p => p.id === id); if(!x) return;
+  const b = x.status === "pending" ? '<span class="st">بانتظار موافقة الإدارة</span>' : x.status === "rejected" ? '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">مرفوض</span>' : '<span class="st g">معروض للتجار</span>';
+  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawSupplier()">رجوع لمنتجاتي</button></div>' +
+  detailCard(x, '<div class="row" style="margin-top:14px">' + b + '<button class="btn" onclick="supEdit(' + x.id + ')">تعديل الوصف والصور</button></div>') + '</div>');
+}
 function supEdit(id){
   const x = SP.find(p => p.id === id); if(!x) return; EP = x; const m = imgs(x);
-  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawSupplier()">رجوع</button></div><h1>' + esc(x.name) + '</h1><div class="card">' +
+  PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = m.length;
+  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="supProduct(' + x.id + ')">رجوع للمنتج</button></div><h1>' + esc(x.name) + '</h1><div class="card">' +
   '<label for="ed">وصف المنتج</label><textarea id="ed" rows="7">' + esc(x.description || "") + '</textarea>' +
-  '<label>الصور (' + m.length + ' من ' + MAXIMG + ')</label>' + (m.length ? '<div class="thumbs">' + m.map(i => '<div class="th"><img src="' + esc(imgUrl(i.path)) + '" alt=""><button class="btn ghost" onclick="delImg(' + i.id + ')">حذف</button></div>').join("") + '</div>' : '<p class="sub">ما في صور بعد.</p>') +
-  (m.length < MAXIMG ? '<label for="ef">إضافة صور</label><input id="ef" type="file" accept="image/*" multiple>' : '') +
+  '<label>الصور الحالية (' + m.length + ' من ' + MAXIMG + ')</label>' + (m.length ? '<div class="thumbs">' + m.map(i => '<div class="th"><img src="' + esc(imgUrl(i.path)) + '" alt=""><button class="btn ghost" onclick="delImg(' + i.id + ')">حذف</button></div>').join("") + '</div>' : '<p class="sub">ما في صور بعد.</p>') +
+  '<div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)">' +
   '<div class="out" id="err"></div><button class="btn full" id="go" onclick="saveProd()">حفظ</button></div></div>');
+  renderPV();
 }
 async function saveProd(){
-  const files = $("ef") ? Array.from($("ef").files) : [], m = imgs(EP);
-  if(m.length + files.length > MAXIMG) return setErr("أقصى عدد للصور " + MAXIMG + ".");
+  const files = PF.map(p => p.f);
   $("go").disabled = true; $("go").textContent = "جارٍ الحفظ...";
   const { error } = await sb.from("products").update({ description: $("ed").value.trim() || null }).eq("id", EP.id);
   if(error){ $("go").disabled = false; $("go").textContent = "حفظ"; return setErr(error.message); }
-  try { if(files.length) await uploadImgs(EP.id, files, m.length ? m[m.length - 1].sort + 1 : 0); } catch(e){ $("go").disabled = false; $("go").textContent = "حفظ"; return setErr("تعذر رفع الصور: " + (e.message || e)); }
-  const id = EP.id; await supplierView(); supEdit(id);
+  const m = imgs(EP), bad = files.length ? await uploadImgs(EP.id, files, m.length ? m[m.length - 1].sort + 1 : 0) : [];
+  const id = EP.id; PF.forEach(p => URL.revokeObjectURL(p.u)); PF = [];
+  await supplierView(); supProduct(id);
+  if(bad.length) alert("انحفظ التعديل لكن تعذر رفع بعض الصور:\n" + bad.join("\n"));
 }
 async function delImg(iid){
   if(!confirm("حذف هذه الصورة؟")) return;
