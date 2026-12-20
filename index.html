@@ -268,11 +268,78 @@ async function saveEdit(){
   if(EMODE === "a") adminView(); else { MTAB = "ord"; await merchantView(); }
 }
 
-// ===== المورد والإدارة (مؤقت، قيد البناء) =====
+// ===== المورد =====
+let STAB = "prd", SP = [], SO = [], SL = [], SCATS = [], EXITP = 0, NOFN = false;
+const SSTAT = { new: "بانتظار تأكيد التاجر", confirmed: "جهّز البضاعة", shipping: "مع شركة التوصيل", delivered: "تم التسليم", cancelled: "ملغية" };
+const r2 = n => Math.round(n * 100) / 100;
 async function supplierView(){
-  const { count } = await sb.from("products").select("id", { count: "exact", head: true }).eq("supplier_id", ME.id);
-  show(hdr() + '<div class="wrap narrow"><h1>بوابة المورد</h1><div class="card"><div class="row"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span></div><p>عدد منتجاتك: <b>' + (count || 0) + '</b></p><p class="sub">إضافة المنتجات وإدارة المخزون والطلبات: المرحلة الرابعة.</p></div></div>');
+  const [c, p, o, l, s] = await Promise.all([
+    sb.from("categories").select("id,name").order("id"),
+    sb.from("products").select("*, categories(name)").eq("supplier_id", ME.id).order("id", { ascending: false }),
+    sb.rpc("supplier_orders"),
+    sb.from("ledger").select("amount").eq("user_id", ME.id).eq("kind", "supplier_payout"),
+    sb.from("settings").select("value").eq("key", "exit_pct").maybeSingle()
+  ]);
+  if(p.error) return fail(p.error.message);
+  NOFN = !!(o.error && o.error.code === "PGRST202");
+  if(o.error && !NOFN) return fail(o.error.message);
+  SCATS = c.data || []; SP = p.data || []; SO = o.data || []; SL = l.data || []; EXITP = Number((s.data && s.data.value) || 0);
+  drawSupplier();
 }
+function drawSupplier(){
+  const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
+  const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["ear", "المستحقات"]];
+  show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">منتجاتك: ' + used + ' من ' + (lim || "غير محدود") + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span></div>' +
+    '<div class="tabs">' + T.map(t => '<button class="' + (STAB === t[0] ? "on" : "") + '" onclick="STAB=\'' + t[0] + '\';drawSupplier()">' + t[1] + '</button>').join("") + '</div>' +
+    (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : supEarn()) + '</div>');
+}
+function supProducts(){
+  return '<div class="card" style="margin-top:12px"><h2>إضافة منتج</h2><div class="two"><div><label for="sn">اسم المنتج</label><input id="sn"></div><div><label for="sc">التصنيف</label><select id="sc">' + SCATS.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div>' +
+    '<div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="decimal"></div><div><label for="ss">سعر البيع المقترح (₪)</label><input id="ss" type="number" min="1" inputmode="decimal"></div></div>' +
+    '<label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" value="0"><div class="out" id="err"></div><button class="btn full" onclick="addProduct()">إرسال للمراجعة</button><p class="sub">أي منتج جديد بينتظر موافقة الإدارة قبل ما يظهر للتجار.</p></div>' +
+    (SP.length ? SP.map(x => {
+      const b = x.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : x.status === "rejected" ? '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">مرفوض</span>' : (x.stock > 0 ? '<span class="st g">معروض</span>' : '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">نفد</span>');
+      return '<div class="card" style="margin-top:12px"><div class="row"><b>' + esc(x.name) + '</b>' + b + '</div><div class="sub">' + esc(x.categories ? x.categories.name : "") + ' · جملة ' + money(x.wholesale_price) + ' · بيع مقترح ' + money(x.suggested_price) + '</div>' +
+        '<div class="row"><label class="sub" for="st' + x.id + '" style="margin:0">المخزون</label><span style="display:flex;gap:8px"><input id="st' + x.id + '" type="number" min="0" value="' + x.stock + '" style="width:90px"><button class="btn ghost" onclick="saveStock(' + x.id + ')">حفظ</button></span></div></div>';
+    }).join("") : '<div class="card" style="margin-top:12px"><p class="sub">ما أضفت منتجات بعد. أضف أول منتج من النموذج فوق.</p></div>');
+}
+async function addProduct(){
+  const g = id => $(id).value.trim(), w = +g("sw"), s = +g("ss"), q = Math.floor(+g("sq"));
+  if(!g("sn")) return setErr("اكتب اسم المنتج.");
+  if(!(w > 0) || !(s > 0)) return setErr("اكتب سعر الجملة وسعر البيع المقترح.");
+  if(s < w) return setErr("سعر البيع المقترح لازم يكون مساوي أو أكبر من سعر الجملة.");
+  if(!(q >= 0)) return setErr("الكمية غير صحيحة.");
+  const { error } = await sb.from("products").insert({ supplier_id: ME.id, category_id: +g("sc"), name: g("sn"), wholesale_price: w, suggested_price: s, stock: q, status: "pending" });
+  if(error) return setErr(error.message);
+  supplierView();
+}
+async function saveStock(id){
+  const q = Math.floor(+$("st" + id).value);
+  if(!(q >= 0)) return alert("الكمية غير صحيحة.");
+  const { error } = await sb.from("products").update({ stock: q }).eq("id", id);
+  if(error) return alert(error.message);
+  supplierView();
+}
+function supOrders(){
+  if(NOFN) return '<div class="card" style="margin-top:12px"><div class="out">لازم تنفّذ ملف SQL الخاص بالمرحلة الرابعة بـSupabase عشان تظهر الطلبات الواردة.</div></div>';
+  const rows = SO.filter(r => r.status !== "cancelled");
+  if(!rows.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في طلبات واردة بعد. أول ما يطلب تاجر من منتجاتك، بتظهر هون.</p></div>';
+  const g = {}; rows.forEach(r => { (g[r.order_id] = g[r.order_id] || []).push(r); });
+  return Object.keys(g).sort((a, b) => b - a).map(id => {
+    const L = g[id], r0 = L[0], gross = L.reduce((a, r) => a + r.wholesale_price * r.qty, 0);
+    return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + id + '</b><span class="st ' + (r0.status === "delivered" ? "g" : "") + '">' + SSTAT[r0.status] + '</span></div>' +
+      '<div class="sub">' + L.map(r => esc(r.product_name) + ' × ' + r.qty).join("، ") + '</div>' +
+      '<div class="row"><span>سعر الجملة</span><b>' + money(r2(gross)) + '</b></div><div class="row"><span class="mg">صافيك بعد رسوم المنصة</span><b class="mg">' + money(r2(gross * (1 - EXITP / 100))) + '</b></div>' +
+      (r0.status === "confirmed" ? '<p class="sub">جهّز البضاعة، وشركة التوصيل بتستلمها منك. بيانات الزبون بتروح لشركة التوصيل مباشرة.</p>' : '') + '</div>';
+  }).join("");
+}
+function supEarn(){
+  const done = SL.reduce((a, x) => a + Number(x.amount), 0);
+  const pend = SO.filter(r => r.status !== "cancelled" && !r.cod_received).reduce((a, r) => a + r.wholesale_price * r.qty * (1 - EXITP / 100), 0);
+  return '<div class="card" style="margin-top:12px"><div class="sub">مستحقات محقّقة (بعد استلام المبلغ من شركة التوصيل)</div><div style="font-size:30px;font-weight:700" class="mg">' + money(r2(done)) + '</div><div class="row" style="margin-top:8px"><span class="sub">مستحقات قيد التنفيذ</span><b>' + money(r2(pend)) + '</b></div></div>' +
+    '<p class="sub" style="margin-top:12px">تسجيل دفع المستحقات للمورد: لاحقاً.</p>';
+}
+
 // ===== الإدارة =====
 let ATAB = "ov", AD = {};
 async function adminView(){
