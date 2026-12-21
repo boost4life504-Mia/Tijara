@@ -27,8 +27,10 @@ function drawSupplier(){
     '<div class="tabs">' + T.map(t => '<button class="' + (STAB === t[0] ? "on" : "") + '" onclick="STAB=\'' + t[0] + '\';drawSupplier()">' + t[1] + '</button>').join("") + '</div>' +
     (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : STAB === "shp" ? supShip() : STAB === "help" ? helpS() : supEarn()) + '</div>');
 }
+let ADEDIT = false;
 function addrCard(){
   const ok = !!(ME.address && ME.address.trim());
+  if(ok && !ADEDIT) return '<div class="card" style="margin-top:12px"><div class="row"><span class="sub">📍 ' + esc(ME.address) + '</span><button class="btn ghost" style="padding:6px 12px" onclick="ADEDIT=true;drawSupplier()">تعديل</button></div></div>';
   return '<div class="card" style="margin-top:12px' + (ok ? '' : ';border-color:var(--bad)') + '"><b>📍 عنوان استلام البضاعة</b><p class="sub">السائق بيستلم البضاعة منك من هالعنوان، وبينبعتله عبر واتساب. ' + (ok ? '' : '<b style="color:var(--bad)">لازم تعبّيه قبل إضافة أي منتج.</b>') + '</p>' +
     '<label for="ad" style="margin-top:0">العنوان بالتفصيل (البلد، الشارع، علامة مميزة)</label><input id="ad" value="' + esc(ME.address || "") + '" placeholder="مثلاً: أبو سنان، شارع الصداقة، بجانب ..."><div class="out" id="err2"></div><button class="btn full" style="margin-top:8px" onclick="saveAddr()">حفظ العنوان</button></div>';
 }
@@ -36,7 +38,7 @@ async function saveAddr(){
   const v = $("ad").value.trim(); if(v.length < 6) return $("err2").textContent = "اكتب العنوان بالتفصيل.";
   const { error } = await sb.from("profiles").update({ address: v }).eq("id", ME.id);
   if(error) return $("err2").textContent = error.message + (/address/.test(error.message) ? " — نفّذ ملف phase16.sql بـSupabase أولاً." : "");
-  ME.address = v; drawSupplier();
+  ME.address = v; ADEDIT = false; drawSupplier();
 }
 function supProducts(){
   return addrCard() + '<div class="card" style="margin-top:12px"><h2>إضافة منتج</h2>' +
@@ -187,7 +189,7 @@ function shipStatus(o, ready){
   return ["ملغية", ""];
 }
 function shipBox(o){
-  const rows = [["شركة التوصيل", o.courier_name], ["رقم التتبع", o.tracking_no], ["السائق", o.driver_name], ["جوال السائق", o.driver_phone ? '<a href="tel:' + esc(o.driver_phone) + '" style="color:var(--pri)">' + esc(o.driver_phone) + '</a>' : ""], ["الموعد المحدد", fdt(o.eta)], ["تاريخ التسليم للشركة", fdt(o.shipped_at)]].filter(r => r[1]);
+  const rows = [["شركة التوصيل", o.courier_name], ["رقم التتبع", o.tracking_no], ["السائق", o.driver_name], ["جوال السائق", o.driver_phone ? '<span dir="ltr" style="unicode-bidi:isolate;display:inline-block">' + esc(o.driver_phone) + '</span><div style="margin-top:6px"><a target="_blank" rel="noopener" href="https://wa.me/' + waPhone(o.driver_phone) + '?text=' + encodeURIComponent("مرحبا، بخصوص الطلبية رقم " + o.id) + '" style="color:#fff;background:#25D366;border-radius:8px;padding:6px 12px;text-decoration:none;font-weight:700;margin-left:6px">💬 واتساب</a> <a href="tel:' + esc(o.driver_phone) + '" style="color:var(--pri);padding:6px 10px">📞 اتصال</a></div>' : ""], ["الموعد المحدد", fdt(o.eta)], ["تاريخ التسليم للشركة", fdt(o.shipped_at)]].filter(r => r[1]);
   return rows.length ? rows.map(r => '<div class="row"><span class="sub">' + r[0] + '</span><b>' + (r[0] === "جوال السائق" ? r[1] : esc(r[1])) + '</b></div>').join("") : '<div class="sub">ما انحدّدت تفاصيل التوصيل بعد.</div>';
 }
 function shipList(orders, ready){
