@@ -66,6 +66,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 </head>
 <body>
 <div id="app"></div>
+<script>
+(function(){
+  function box(m){ try{ var d = document.getElementById("errbox"); if(!d){ d = document.createElement("div"); d.id = "errbox"; d.style.cssText = "position:fixed;inset:auto 8px 8px 8px;z-index:99999;background:#fff3f3;color:#a00;border:1px solid #a00;border-radius:10px;padding:12px;font:14px/1.5 sans-serif;direction:ltr;max-height:45vh;overflow:auto"; (document.body || document.documentElement).appendChild(d); } d.textContent = "خطأ: " + m + "  —  صوّر هالرسالة وابعتها"; }catch(e){} }
+  window.addEventListener("error", function(e){ box((e.message || "") + (e.filename ? " @" + e.filename.split("/").pop() + ":" + e.lineno : "")); });
+  window.addEventListener("unhandledrejection", function(e){ box(String(e.reason && (e.reason.message || e.reason))); });
+  window.addEventListener("load", function(){ if(!window.supabase) box("ما انحمّلت مكتبة Supabase (تأكد من الإنترنت وجرّب تعيد تحميل الصفحة)"); });
+})();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
 <script>
 // ===== إعدادات الربط (مفتاح عام، آمن للنشر) =====
@@ -896,12 +904,4 @@ async function aCancel(id){
   adminView();
 }
 function aReturns(){
-  if(!AD.v7) return '<div class="card" style="margin-top:12px"><div class="out">نفّذ ملف phase7.sql بـSupabase لتفعيل المرتجعات.</div></div>';
-  if(!AD.rets.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في طلبات إرجاع أو تبديل.</p></div>';
-  const def = { product: "supplier", delivery: "courier", change_of_mind: "customer" };
-  return AD.rets.map(r => {
-    const o = r.orders || {}, fee = Number(o.delivery_fee || 0), stt = r.status === "review" ? '<span class="st">بانتظار البتّ</span>' : r.status === "decided" ? '<span class="st g">تم البتّ</span>' : '<span class="st">مرفوض</span>';
-    return '<div class="card" style="margin-top:12px"><div class="row"><b>طلب #' + r.order_id + ' · ' + esc(o.customer_name || "") + '</b>' + stt + '</div>' +
-      '<div class="sub">' + RSN[r.reason] + (r.note ? ' · ' + esc(r.note) : '') + '</div>' +
-      (r.status === "review" ?
-        '<div class="two"><div><label for="rs' + r.id + '">الطرف المخطئ</label><select id="rs' + r.id + '">' + Object.keys(RESP).map(k => '<option value="
+  if(!AD.v7) return '<div class="card" style="margin-top:12px"><div class="out">نفّذ ملف phase7.sql بـSupabase
