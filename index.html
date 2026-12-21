@@ -265,7 +265,7 @@ async function merchantView(){
 let RET = {}, MBAL = null, MPAY = [];
 async function loadOrders(){
   const [o, r, b, p] = await Promise.all([
-    sb.from("orders").select("*, order_items(qty, sale_price, wholesale_price, merchant_price, products(name, wholesale_price, merchant_price, offer_qty, offer_price))").order("id", { ascending: false }),
+    sb.from("orders").select("*, order_items(qty, sale_price, wholesale_price, merchant_price, prep, products(name, wholesale_price, merchant_price, offer_qty, offer_price))").order("id", { ascending: false }),
     sb.from("returns").select("*").order("id", { ascending: false }),
     sb.rpc("my_balance"),
     sb.from("payouts").select("amount, method, note, paid_at").order("paid_at", { ascending: false }).limit(20)
@@ -404,12 +404,14 @@ function ordersHTML(){
     return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + o.id + ' · ' + esc(o.customer_name) + '</b><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div>' +
     '<div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "منتج") + ' × ' + i.qty).join("، ") + ' · ' + esc(o.city) + '</div>' +
     (st >= 0 ? '<div class="steps">' + [0, 1, 2, 3].map(i => '<i class="' + (i <= st ? "on" : "") + '"></i>').join("") + '</div>' : '') +
+    (o.status === "confirmed" ? '<div class="sub">' + (o.order_items.every(i => i.prep === "ready") ? "✅ المورد جهّز البضاعة، بانتظار شركة التوصيل" : "⏳ بانتظار المورد يأكّد جهوزية البضاعة") + '</div>' : '') +
+    (o.status === "cancelled" && o.cancel_note ? '' : '') +
     '<div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot) + '</b></div>' +
     '<div class="row"><span class="mg">ربحك ' + money(orderProfit(o)) + '</span><span style="display:flex;gap:8px">' + ((o.status === "new" || o.status === "confirmed") ? '<button class="btn ghost" onclick="editOrder(' + o.id + ',\'m\')">تعديل</button>' : '') + (o.status === "new" ? '<button class="btn" onclick="confirmOrder(' + o.id + ')">تأكيد الطلبية</button>' : '') + '</span></div>' +
     ((o.status === "new" || o.status === "confirmed") ? '<button class="btn ghost full" style="margin-top:8px" onclick="cancelOrder(' + o.id + ')">إلغاء الطلبية</button>' : '') +
     (o.status === "delivered" && !(RET[o.id] && RET[o.id].status !== "rejected") ? '<button class="btn ghost full" style="margin-top:8px" onclick="returnForm(' + o.id + ')">طلب إرجاع / تبديل</button>' : '') +
     (o.status === "cancelled" && o.cancel_note ? '<div class="sub">سبب الإلغاء: ' + esc(o.cancel_note) + '</div>' : '') + retLine(o) + '</div>';
-  }).join("") + '<p class="sub" style="margin-top:12px">بعد التأكيد، الإدارة بتسلّم الطلبية لشركة التوصيل.</p>';
+  }).join("") + '<p class="sub" style="margin-top:12px">بعد التأكيد، المورد بيجهّز البضاعة وبعدها الإدارة بتسلّمها لشركة التوصيل.</p>';
 }
 async function confirmOrder(id){
   const { error } = await sb.rpc("confirm_order", { o_id: id });
@@ -624,8 +626,16 @@ function supOrders(){
     return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + id + '</b><span class="st ' + (r0.status === "delivered" ? "g" : "") + '">' + SSTAT[r0.status] + '</span></div>' +
       '<div class="sub">' + L.map(r => esc(r.product_name) + ' × ' + r.qty).join("، ") + '</div>' +
       '<div class="row"><span>سعر الجملة</span><b>' + money(r2(gross)) + '</b></div><div class="row"><span class="mg">صافيك بعد رسوم المنصة</span><b class="mg">' + money(r2(gross * (1 - EXITP / 100))) + '</b></div>' +
-      (r0.status === "confirmed" ? '<p class="sub">جهّز البضاعة، وشركة التوصيل بتستلمها منك. بيانات الزبون بتروح لشركة التوصيل مباشرة.</p>' : '') + '</div>';
+      (r0.status === "new" ? '<p class="sub">بانتظار تأكيد التاجر للطلب.</p>' : '') +
+      (r0.status === "confirmed" ? (L.every(r => r.prep === "ready") ? '<div class="out" style="background:var(--okbg);color:var(--ok)">✅ أكدت جهوزية البضاعة. بانتظار استلام شركة التوصيل منك.</div>' : '<p class="sub">الطلب مؤكد. جهّز البضاعة، وأكّد جهوزيتها حتى تتسلّمها شركة التوصيل.</p><div class="row"><button class="btn" onclick="supPrep(' + id + ',true)">✅ جاهز للتسليم</button><button class="btn ghost" onclick="supPrep(' + id + ',false)">غير متوفر</button></div>') : '') + '</div>';
   }).join("");
+}
+async function supPrep(id, ok){
+  let note = null;
+  if(!ok){ note = prompt("سبب عدم التوفر (اختياري). رح تنلغي الطلبية والمخزون يرجع:", ""); if(note === null) return; }
+  const { error } = await sb.rpc("supplier_prepare", { o_id: id, p_ok: ok, p_note: note });
+  if(error) return alert(error.message + (/supplier_prepare/.test(error.message) ? " — نفّذ ملف phase13.sql بـSupabase أولاً." : ""));
+  await supplierView(); STAB = "ord"; drawSupplier();
 }
 function payListHTML(list){
   return list.length ? '<div class="card" style="margin-top:12px"><b>الدفعات المستلمة</b>' + list.map(x => '<div class="row"><span>' + new Date(x.paid_at).toLocaleDateString("en-GB") + (x.method ? ' · ' + esc(x.method) : '') + '</span><b>' + money(Number(x.amount)) + '</b></div>').join("") + '</div>' : '';
@@ -644,7 +654,7 @@ function supEarn(){
 let ATAB = "ov", AD = {}, AOPEN = null;
 async function adminView(){
   const [o, p, c, l, pf, rt, st, bl, py] = await Promise.all([
-    sb.from("orders").select("*, merchant:profiles!merchant_id(business_name, full_name), order_items(qty, sale_price, wholesale_price, merchant_price, products(name), supplier:profiles!supplier_id(business_name))").order("id", { ascending: false }),
+    sb.from("orders").select("*, merchant:profiles!merchant_id(business_name, full_name), order_items(qty, sale_price, wholesale_price, merchant_price, prep, products(name), supplier:profiles!supplier_id(business_name))").order("id", { ascending: false }),
     sb.from("products").select("*, categories(name), supplier:profiles!supplier_id(business_name), product_images(id, path, sort)").order("id", { ascending: false }),
     sb.from("couriers").select("*").order("id"),
     sb.from("ledger").select("*"),
@@ -686,7 +696,8 @@ function aOrderCard(o, full){
   { const tot = itemsTotal(o) + Number(o.delivery_fee), m = o.merchant ? (o.merchant.business_name || o.merchant.full_name) : "—";
     let act = "";
     if(o.status === "new") act = '<span class="sub">بانتظار تأكيد التاجر</span>';
-    else if(o.status === "confirmed") act = '<div class="two"><div><label for="co' + o.id + '">شركة التوصيل</label><select id="co' + o.id + '"><option value="">اختر</option>' + AD.couriers.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div><div><label for="tr' + o.id + '">رقم التتبع (اختياري)</label><input id="tr' + o.id + '"></div></div><button class="btn full" onclick="aShip(' + o.id + ')">تسليم لشركة التوصيل</button>';
+    else if(o.status === "confirmed" && o.order_items.some(i => i.prep !== "ready")) act = '<div class="st">بانتظار المورد يأكّد جهوزية البضاعة</div>';
+    else if(o.status === "confirmed") act = '<div class="st g" style="margin-bottom:8px">المورد جهّز البضاعة ✅</div><div class="two"><div><label for="co' + o.id + '">شركة التوصيل</label><select id="co' + o.id + '"><option value="">اختر</option>' + AD.couriers.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div><div><label for="tr' + o.id + '">رقم التتبع (اختياري)</label><input id="tr' + o.id + '"></div></div><button class="btn full" onclick="aShip(' + o.id + ')">تسليم لشركة التوصيل</button>';
     else if(o.status === "shipping") act = '<button class="btn full" onclick="aDeliver(' + o.id + ')">تم التسليم للزبون</button>';
     else if(o.status === "delivered") act = o.cod_received ? '<span class="st g">تمت التسوية</span>' : '<button class="btn full" onclick="aSettle(' + o.id + ')">تأكيد استلام ' + money(tot) + ' من شركة التوصيل</button>';
     const co = AD.couriers.find(c => c.id === o.courier_id);
