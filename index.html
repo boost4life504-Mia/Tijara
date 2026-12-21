@@ -306,10 +306,10 @@ const itemsTotal = o => o.order_items.reduce((a, i) => a + i.sale_price * i.qty,
 const orderProfit = o => o.order_items.reduce((a, i) => a + (i.sale_price - ic(i)) * i.qty, 0);
 function drawMerchant(){
   const d = new Date(SUB.free_until), free = d > new Date() ? "الشهر المجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() : "";
-  const T = [["cat", "الكتالوج"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["pro", "الأرباح"]];
+  const T = [["cat", "الكتالوج"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["shp", "🚚 التوصيل" + (ORDERS.filter(o => o.status === "shipping").length ? " (" + ORDERS.filter(o => o.status === "shipping").length + ")" : "")], ["pro", "الأرباح"]];
   show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span> ' + (free ? '<span class="sub">' + free + '</span>' : '') + '</div>' +
   '<div class="tabs">' + T.map(t => '<button class="' + (MTAB === t[0] ? "on" : "") + '" onclick="MTAB=\'' + t[0] + '\';drawMerchant()">' + t[1] + '</button>').join("") + '</div>' +
-  (MTAB === "cat" ? catalogHTML() : MTAB === "ord" ? ordersHTML() : profitHTML()) + '</div>');
+  (MTAB === "cat" ? catalogHTML() : MTAB === "ord" ? ordersHTML() : MTAB === "shp" ? merchantShip() : profitHTML()) + '</div>');
 }
 function selCat(i){ CAT = CATS[i]; MTAB = "cat"; drawMerchant(); }
 function filterCats(){
@@ -490,10 +490,10 @@ async function supplierView(){
 function drawSupplier(){
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = 0;
   const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
-  const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["ear", "المستحقات"]];
+  const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["shp", "🚚 التوصيل"], ["ear", "المستحقات"]];
   show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">منتجاتك: ' + used + ' من ' + (lim || "غير محدود") + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span></div>' +
     '<div class="tabs">' + T.map(t => '<button class="' + (STAB === t[0] ? "on" : "") + '" onclick="STAB=\'' + t[0] + '\';drawSupplier()">' + t[1] + '</button>').join("") + '</div>' +
-    (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : supEarn()) + '</div>');
+    (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : STAB === "shp" ? supShip() : supEarn()) + '</div>');
 }
 function supProducts(){
   return '<div class="card" style="margin-top:12px"><h2>إضافة منتج</h2>' +
@@ -630,6 +630,29 @@ function supOrders(){
       (r0.status === "confirmed" ? (L.every(r => r.prep === "ready") ? '<div class="out" style="background:var(--okbg);color:var(--ok)">✅ أكدت جهوزية البضاعة. بانتظار استلام شركة التوصيل منك.</div>' : '<p class="sub">الطلب مؤكد. جهّز البضاعة، وأكّد جهوزيتها حتى تتسلّمها شركة التوصيل.</p><div class="row"><button class="btn" onclick="supPrep(' + id + ',true)">✅ جاهز للتسليم</button><button class="btn ghost" onclick="supPrep(' + id + ',false)">غير متوفر</button></div>') : '') + '</div>';
   }).join("");
 }
+const fdt = v => v ? new Date(v).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+const toLocalInput = v => { if(!v) return ""; const d = new Date(v), p = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()); };
+function shipStatus(o, ready){
+  if(o.status === "new") return ["بانتظار تأكيد التاجر", ""];
+  if(o.status === "confirmed") return ready ? ["جاهزة، بانتظار استلام شركة التوصيل", ""] : ["بانتظار جهوزية المورد", ""];
+  if(o.status === "shipping") return ["🚚 مع شركة التوصيل", "g"];
+  if(o.status === "delivered") return ["✅ تم التسليم", "g"];
+  return ["ملغية", ""];
+}
+function shipBox(o){
+  const rows = [["شركة التوصيل", o.courier_name], ["رقم التتبع", o.tracking_no], ["السائق", o.driver_name], ["جوال السائق", o.driver_phone ? '<a href="tel:' + esc(o.driver_phone) + '" style="color:var(--pri)">' + esc(o.driver_phone) + '</a>' : ""], ["الموعد المحدد", fdt(o.eta)], ["تاريخ التسليم للشركة", fdt(o.shipped_at)]].filter(r => r[1]);
+  return rows.length ? rows.map(r => '<div class="row"><span class="sub">' + r[0] + '</span><b>' + (r[0] === "جوال السائق" ? r[1] : esc(r[1])) + '</b></div>').join("") : '<div class="sub">ما انحدّدت تفاصيل التوصيل بعد.</div>';
+}
+function shipList(orders, ready){
+  const L = orders.filter(o => o.status !== "cancelled").sort((a, b) => (b.status === "shipping") - (a.status === "shipping") || b.id - a.id);
+  if(!L.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في شحنات بعد.</p></div>';
+  return L.map(o => { const st = shipStatus(o, ready(o)); return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + o.id + (o.city ? ' · ' + esc(o.city) : '') + '</b><span class="st ' + st[1] + '">' + st[0] + '</span></div>' + (o.items ? '<div class="sub">' + o.items + '</div>' : '') + shipBox(o) + '</div>'; }).join("");
+}
+function merchantShip(){ return shipList(ORDERS.map(o => Object.assign({}, o, { items: o.order_items.map(i => esc(i.products ? i.products.name : "") + ' × ' + i.qty).join("، ") })), o => o.order_items.every(i => i.prep === "ready")); }
+function supShip(){
+  const g = {}; SO.forEach(r => { (g[r.order_id] = g[r.order_id] || []).push(r); });
+  return shipList(Object.keys(g).map(id => { const L = g[id], r = L[0]; return { id: +id, status: r.status, city: r.city, courier_name: r.courier_name, tracking_no: r.tracking_no, driver_name: r.driver_name, driver_phone: r.driver_phone, eta: r.eta, shipped_at: r.shipped_at, _ready: L.every(x => x.prep === "ready"), items: L.map(x => esc(x.product_name) + ' × ' + x.qty).join("، ") }; }), o => o._ready);
+}
 async function supPrep(id, ok){
   let note = null;
   if(!ok){ note = prompt("سبب عدم التوفر (اختياري). رح تنلغي الطلبية والمخزون يرجع:", ""); if(note === null) return; }
@@ -671,9 +694,9 @@ async function adminView(){
 }
 function drawAdmin(){
   if(AOPEN){ const h = AOPEN.t === "o" ? aOrderPage(AOPEN.id) : aProductPage(AOPEN.id); if(h){ show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="AOPEN=null;drawAdmin()">رجوع</button></div>' + h + '</div>'); return; } AOPEN = null; }
-  const T = [["ov", "نظرة عامة"], ["ord", "الطلبات (" + AD.orders.filter(o => o.status !== "delivered" && o.status !== "cancelled").length + ")"], ["prd", "المنتجات (" + AD.allp.length + ")" + (AD.pending.length ? " · " + AD.pending.length + " جديد" : "")], ["ret", "المرتجعات" + (AD.rets.filter(r => r.status === "review").length ? " (" + AD.rets.filter(r => r.status === "review").length + ")" : "")], ["acc", "الحسابات"]];
+  const T = [["ov", "نظرة عامة"], ["ord", "الطلبات (" + AD.orders.filter(o => o.status !== "delivered" && o.status !== "cancelled").length + ")"], ["prd", "المنتجات (" + AD.allp.length + ")" + (AD.pending.length ? " · " + AD.pending.length + " جديد" : "")], ["ret", "المرتجعات" + (AD.rets.filter(r => r.status === "review").length ? " (" + AD.rets.filter(r => r.status === "review").length + ")" : "")], ["shp", "🚚 التوصيل (" + AD.orders.filter(o => o.status === "shipping").length + ")"], ["acc", "الحسابات"]];
   show(hdr() + '<div class="wrap"><div class="tabs">' + T.map(t => '<button class="' + (ATAB === t[0] ? "on" : "") + '" onclick="AOPEN=null;ATAB=\'' + t[0] + '\';drawAdmin()">' + t[1] + '</button>').join("") + '</div>' +
-    (ATAB === "ov" ? aOverview() : ATAB === "ord" ? aOrders() : ATAB === "prd" ? aProducts() : ATAB === "ret" ? aReturns() : aAccounts()) + '</div>');
+    (ATAB === "ov" ? aOverview() : ATAB === "ord" ? aOrders() : ATAB === "prd" ? aProducts() : ATAB === "ret" ? aReturns() : ATAB === "shp" ? aShipTab() : aAccounts()) + '</div>');
 }
 const lsum = k => AD.ledger.filter(x => x.kind === k).reduce((a, x) => a + Number(x.amount), 0);
 function kp(l, v, c){ return '<div class="card" style="margin:0"><div class="sub">' + l + '</div><div style="font-size:24px;font-weight:700" class="' + (c || "") + '">' + v + '</div></div>'; }
@@ -697,7 +720,7 @@ function aOrderCard(o, full){
     let act = "";
     if(o.status === "new") act = '<span class="sub">بانتظار تأكيد التاجر</span>';
     else if(o.status === "confirmed" && o.order_items.some(i => i.prep !== "ready")) act = '<div class="st">بانتظار المورد يأكّد جهوزية البضاعة</div>';
-    else if(o.status === "confirmed") act = '<div class="st g" style="margin-bottom:8px">المورد جهّز البضاعة ✅</div><div class="two"><div><label for="co' + o.id + '">شركة التوصيل</label><select id="co' + o.id + '"><option value="">اختر</option>' + AD.couriers.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div><div><label for="tr' + o.id + '">رقم التتبع (اختياري)</label><input id="tr' + o.id + '"></div></div><button class="btn full" onclick="aShip(' + o.id + ')">تسليم لشركة التوصيل</button>';
+    else if(o.status === "confirmed") act = '<div class="st g" style="margin-bottom:8px">المورد جهّز البضاعة ✅</div><div class="two"><div><label for="co' + o.id + '">شركة التوصيل</label><select id="co' + o.id + '"><option value="">اختر</option>' + AD.couriers.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div><div><label for="tr' + o.id + '">رقم التتبع (اختياري)</label><input id="tr' + o.id + '"></div></div>' + shipFields(o) + '<button class="btn full" onclick="aShip(' + o.id + ')">تسليم لشركة التوصيل</button>';
     else if(o.status === "shipping") act = '<button class="btn full" onclick="aDeliver(' + o.id + ')">تم التسليم للزبون</button>';
     else if(o.status === "delivered") act = o.cod_received ? '<span class="st g">تمت التسوية</span>' : '<button class="btn full" onclick="aSettle(' + o.id + ')">تأكيد استلام ' + money(tot) + ' من شركة التوصيل</button>';
     const co = AD.couriers.find(c => c.id === o.courier_id);
@@ -740,12 +763,24 @@ function aOrderPage(id){
   return '<div class="card" style="margin-top:12px"><div class="row"><h1 style="margin:0">طلبية #' + o.id + '</h1><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div>' +
     '<div class="sub">' + (o.created_at ? new Date(o.created_at).toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) : "") + '</div>' +
     '<h2 style="margin:14px 0 0">التاجر</h2><p>' + esc(m) + '</p><h2 style="margin:10px 0 0">الزبون</h2><p>' + esc(o.customer_name) + ' · ' + esc(o.customer_phone) + '<br>' + esc(o.city) + '، ' + esc(o.address) + ' (' + (o.area === "israel" ? "الداخل" : "الضفة") + ')</p>' +
-    '<h2 style="margin:10px 0 0">المنتجات</h2>' + lines +
+    '<h2 style="margin:10px 0 0">المنتجات</h2>' + lines + (o.courier_name || o.driver_name || o.eta ? '<h2 style="margin:10px 0 0">التوصيل</h2>' + shipBox(o) : '') +
     '<div class="row"><span>ثمن المنتجات</span><b>' + money(it) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(o.delivery_fee) + '</b></div><div class="row"><span>المطلوب تحصيله</span><b>' + money(tot) + '</b></div><div class="row"><span>ربح التاجر</span><b class="mg">' + money(prof) + '</b></div></div>' + aOrderCard(o, true);
 }
 const fundBal = () => Math.round(((AD.set.guarantee_pct || 0) / 100 * (lsum("platform_exit") + lsum("platform_delivery") + lsum("platform_markup")) + lsum("guarantee_claim")) * 100) / 100;
 async function aUpd(id, patch){ const { error } = await sb.from("orders").update(patch).eq("id", id); if(error) return alert(error.message); adminView(); }
-async function aShip(id){ const c = $("co" + id).value; if(!c) return alert("اختر شركة التوصيل أولاً."); await aUpd(id, { status: "shipping", courier_id: +c, tracking_no: $("tr" + id).value.trim() || null }); }
+function shipFields(o){
+  return '<div class="two"><div><label for="dn' + o.id + '">اسم السائق</label><input id="dn' + o.id + '" value="' + esc(o.driver_name || "") + '"></div><div><label for="dp' + o.id + '">جوال السائق</label><input id="dp' + o.id + '" type="tel" inputmode="tel" value="' + esc(o.driver_phone || "") + '"></div></div><label for="de' + o.id + '">موعد التوصيل المحدد</label><input id="de' + o.id + '" type="datetime-local" value="' + toLocalInput(o.eta) + '">';
+}
+const shipPatch = id => ({ driver_name: $("dn" + id).value.trim() || null, driver_phone: $("dp" + id).value.trim() || null, eta: $("de" + id).value ? new Date($("de" + id).value).toISOString() : null });
+function aShipTab(){
+  const sh = AD.orders.filter(o => o.status === "shipping"), dl = AD.orders.filter(o => o.status === "delivered").slice(0, 8);
+  const card = o => { const m = o.merchant ? (o.merchant.business_name || o.merchant.full_name) : "—"; return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + o.id + ' · ' + esc(o.city) + '</b><span class="st g">🚚 مع شركة التوصيل</span></div><div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "") + ' × ' + i.qty).join("، ") + ' · ' + esc(m) + '</div><div class="sub">الزبون: ' + esc(o.customer_name) + ' · ' + esc(o.customer_phone) + '</div>' + shipBox(o) +
+    '<div class="card" style="background:var(--bg);margin:10px 0 0"><b>تحديث تفاصيل التوصيل</b>' + shipFields(o) + '<div class="out" id="err' + o.id + '"></div><button class="btn full" style="margin-top:8px" onclick="aSaveShip(' + o.id + ')">حفظ التفاصيل</button></div><button class="btn full" style="margin-top:8px" onclick="aDeliver(' + o.id + ')">تم التسليم للزبون</button></div>'; };
+  return '<h2 style="margin:14px 0 0">قيد التوصيل (' + sh.length + ')</h2>' + (sh.length ? sh.map(card).join("") : '<div class="card" style="margin-top:8px"><p class="sub">ما في شحنات قيد التوصيل.</p></div>') +
+    (dl.length ? '<h2 style="margin:18px 0 0">آخر المسلَّمة</h2>' + dl.map(o => '<div class="card" style="margin-top:8px"><div class="row"><b>#' + o.id + ' · ' + esc(o.city) + '</b><span class="st g">✅ تم التسليم</span></div>' + shipBox(o) + '</div>').join("") : '');
+}
+async function aSaveShip(id){ const { error } = await sb.from("orders").update(shipPatch(id)).eq("id", id); if(error) return alert(error.message + (/driver_name|eta/.test(error.message) ? " — نفّذ ملف phase14.sql بـSupabase أولاً." : "")); adminView(); }
+async function aShip(id){ const c = $("co" + id).value; if(!c) return alert("اختر شركة التوصيل أولاً."); await aUpd(id, Object.assign({ status: "shipping", courier_id: +c, tracking_no: $("tr" + id).value.trim() || null }, shipPatch(id))); }
 async function aDeliver(id){ await aUpd(id, { status: "delivered" }); }
 async function aSettle(id){ const { error } = await sb.rpc("settle_order", { o_id: id }); if(error) return alert(error.code === "PGRST202" ? "نفّذ ملف SQL الخاص بالمرحلة الثالثة أولاً بـSupabase." : error.message); adminView(); }
 async function aCancel(id){
