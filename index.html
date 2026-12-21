@@ -358,12 +358,24 @@ function orderForm(id){
   '<div class="card"><div class="two"><div><label for="cn">اسم الزبون</label><input id="cn"></div><div><label for="cp">جوال الزبون</label><input id="cp" type="tel" inputmode="tel"></div>' +
   '<div><label for="ca">المنطقة</label><select id="ca" onchange="upd()"><option value="west_bank">الضفة الغربية</option><option value="israel">الداخل</option></select></div><div><label for="cc">المدينة</label><input id="cc"></div></div>' +
   '<label for="cad">العنوان بالتفصيل</label><input id="cad">' +
-  '<div class="two"><div><label for="cq">الكمية (المتوفر ' + CUR.stock + ')</label><input id="cq" type="number" min="1" max="' + CUR.stock + '" value="1" oninput="upd()"></div><div><label for="cs">سعر البيع للزبون (₪)</label><input id="cs" type="number" min="' + CUR.wholesale_price + '" value="' + CUR.suggested_price + '" oninput="upd()"></div></div>' +
+  '<div class="two"><div><label for="cq">الكمية (المتوفر ' + CUR.stock + ')</label><input id="cq" type="number" min="1" max="' + CUR.stock + '" value="1" oninput="upd()"></div><div><label for="cs">سعر بيع القطعة الواحدة (₪)</label><input id="cs" type="number" min="' + CUR.wholesale_price + '" value="' + CUR.suggested_price + '" oninput="upd()"></div></div>' +
+  '<div class="card" style="background:var(--bg);margin:12px 0 0"><label for="ct" style="margin-top:0">أو: سعر البيع للكمية كلها (₪)</label><input id="ct" type="number" inputmode="decimal" placeholder="مثلاً 3 قطع بـ 700" oninput="fromTot(\'cq\',\'cs\',\'ct\',upd)"><div class="sub">اكتب سعر الكمية كلها وبنحسب سعر القطعة لحاله.</div></div>' +
   '<div class="card" style="margin:12px 0 0;background:var(--bg)" id="sum"></div><div class="out" id="err"></div><button class="btn full" id="go" onclick="submitOrder()">إضافة الطلبية</button></div></div>');
   upd();
 }
+function fromTot(qi, pi, ti, cb){
+  const q = Math.max(1, Math.floor(+$(qi).value) || 1), t = +$(ti).value || 0;
+  if(t > 0) $(pi).value = Math.round(t / q * 100) / 100;
+  cb();
+}
+function syncTot(qi, pi, ti){
+  const t = $(ti); if(!t || document.activeElement === t) return;
+  const q = Math.max(1, Math.floor(+$(qi).value) || 1), p = +$(pi).value || 0;
+  t.value = p > 0 ? Math.round(q * p * 100) / 100 : "";
+}
 function ov(){ return { qty: Math.max(1, Math.floor(+$("cq").value) || 1), price: +$("cs").value || 0, area: $("ca").value }; }
 function upd(){
+  syncTot("cq", "cs", "ct");
   const v = ov(), fee = FEES[v.area] || 0, tot = v.qty * v.price, wh = whTotal(CUR, v.qty), base = v.qty * Number(CUR.wholesale_price);
   $("sum").innerHTML = '<div class="row"><span>ثمن المنتجات</span><b>' + money(tot) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(fee) + '</b></div><div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot + fee) + '</b></div>' +
     '<div class="row"><span>سعر الجملة عليك</span><b>' + money(Math.round(wh * 100) / 100) + '</b></div>' + (wh < base - 0.005 ? '<div class="row"><span class="mg">وفّرت بعرض الكمية</span><b class="mg">' + money(Math.round((base - wh) * 100) / 100) + '</b></div>' : '') +
@@ -417,12 +429,13 @@ function editOrder(id, mode){
   '<div><label for="ec">المدينة</label><input id="ec" value="' + esc(EO.city) + '"></div>' +
   (full ? '<div><label for="ea">المنطقة</label><select id="ea" onchange="updE()"><option value="west_bank"' + (EO.area === "west_bank" ? " selected" : "") + '>الضفة الغربية</option><option value="israel"' + (EO.area === "israel" ? " selected" : "") + '>الداخل</option></select></div>' : '<div></div>') + '</div>' +
   '<label for="ead">العنوان بالتفصيل</label><input id="ead" value="' + esc(EO.address) + '">' +
-  (full && one ? '<div class="two"><div><label for="eq">الكمية</label><input id="eq" type="number" min="1" value="' + it.qty + '" oninput="updE()"></div><div><label for="es">سعر البيع (₪)</label><input id="es" type="number" min="' + it.wholesale_price + '" value="' + it.sale_price + '" oninput="updE()"></div></div>' : '') +
+  (full && one ? '<div class="two"><div><label for="eq">الكمية</label><input id="eq" type="number" min="1" value="' + it.qty + '" oninput="updE()"></div><div><label for="es">سعر بيع القطعة (₪)</label><input id="es" type="number" min="0" value="' + it.sale_price + '" oninput="updE()"></div></div><div class="card" style="background:var(--bg);margin:12px 0 0"><label for="et" style="margin-top:0">أو: سعر البيع للكمية كلها (₪)</label><input id="et" type="number" inputmode="decimal" oninput="fromTot(\'eq\',\'es\',\'et\',updE)"></div>' : '') +
   (full ? '<div class="card" style="margin:12px 0 0;background:var(--bg)" id="sum"></div>' : '<p class="sub">بعد التأكيد بتقدر تعدّل بيانات الزبون والعنوان فقط. الكمية والسعر والمنطقة بتتعدّل قبل التأكيد.</p>') +
   '<div class="out" id="err"></div><button class="btn full" id="go" onclick="saveEdit()">حفظ التعديل</button></div></div>');
   if(full) updE();
 }
 function updE(){
+  if($("et")) syncTot("eq", "es", "et");
   const it = EO.order_items[0], one = EO.order_items.length === 1, fee = FEES[$("ea").value] || 0;
   const q = one ? Math.max(1, Math.floor(+$("eq").value) || 1) : 0, p = one ? (+$("es").value || 0) : 0;
   const tot = one ? q * p : itemsTotal(EO), prof = one ? Math.round((p * q - (it.products && it.products.wholesale_price != null ? whTotal(it.products, q) : it.wholesale_price * q)) * 100) / 100 : orderProfit(EO);
@@ -480,9 +493,9 @@ function supProducts(){
     '<div class="card" style="margin:0 0 12px;background:var(--bg)"><b>✨ تعبئة تلقائية بالذكاء الاصطناعي</b><p class="sub">صوّر المنتج أو اختر صورة، وبنعبّي الاسم والتصنيف والوصف. بتراجعهم وبتعدّل قبل الإرسال.</p>' +
     '<div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="btn" id="aib" onclick="$(\'aic\').click()">📷 تصوير</button><button type="button" class="btn ghost" onclick="$(\'aig\').click()">🖼️ من المعرض</button></div>' +
     '<input id="aic" type="file" accept="image/*" capture="environment" hidden onchange="aiFill(this)"><input id="aig" type="file" accept="image/*" hidden onchange="aiFill(this)"><div class="sub" id="aist"></div></div><div class="two"><div><label for="sn">اسم المنتج</label><input id="sn"></div><div><label for="sc">التصنيف</label><select id="sc">' + SCATS.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div>' +
-    '<div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="decimal"></div><div><label for="ss">سعر البيع المقترح (₪)</label><input id="ss" type="number" min="1" inputmode="decimal"></div></div>' +
+    '</div>' + '<div class="card" style="background:var(--bg);margin:12px 0"><b>1) سعر القطعة الواحدة</b><div class="two"><div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="decimal"></div><div><label for="ss">سعر البيع المقترح (₪)</label><input id="ss" type="number" min="1" inputmode="decimal"></div></div></div>' +
     '<label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" value="0">' +
-    '<div class="card" style="background:var(--bg);margin:12px 0"><b>🔥 عرض كمية (اختياري)</b><p class="sub">مثال: 3 قطع بـ 350 ₪ جملة، بدل 3 × السعر العادي.</p><div class="two"><div><label for="so_q">عدد القطع بالعرض</label><input id="so_q" type="number" min="2" inputmode="numeric"></div><div><label for="so_p">سعر الجملة لهذا العدد (₪)</label><input id="so_p" type="number" min="1" inputmode="decimal"></div></div></div><label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
+    '<div class="card" style="background:var(--bg);margin:12px 0"><b>2) 🔥 سعر الكمية (اختياري)</b><p class="sub">مثال: الكمية 3 وسعر الجملة 350 ₪ (بدل 3 × سعر القطعة).</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="decimal"></div></div></div><label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
     '<label>صور المنتج (حتى ' + MAXIMG + ')</label><div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)"><div class="out" id="err"></div><button class="btn full" id="go" onclick="addProduct()">إرسال للمراجعة</button><p class="sub">أي منتج جديد بينتظر موافقة الإدارة قبل ما يظهر للتجار.</p></div>' +
     (SP.length ? SP.map(x => {
       const b = x.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : x.status === "rejected" ? '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">مرفوض</span>' : (x.stock > 0 ? '<span class="st g">معروض</span>' : '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">نفد</span>');
@@ -556,7 +569,7 @@ function supEdit(id){
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = m.length;
   show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="supProduct(' + x.id + ')">رجوع للمنتج</button></div><h1>' + esc(x.name) + '</h1><div class="card">' +
   '<label for="ed">وصف المنتج</label><textarea id="ed" rows="7">' + esc(x.description || "") + '</textarea>' +
-  '<div class="card" style="background:var(--bg);margin:12px 0"><b>🔥 عرض كمية (اختياري)</b><p class="sub">اتركه فاضي لإلغاء العرض. سعر الجملة العادي: ' + money(x.wholesale_price) + '</p><div class="two"><div><label for="so_q">عدد القطع بالعرض</label><input id="so_q" type="number" min="2" inputmode="numeric" value="' + (x.offer_qty || "") + '"></div><div><label for="so_p">سعر الجملة لهذا العدد (₪)</label><input id="so_p" type="number" min="1" inputmode="decimal" value="' + (x.offer_price || "") + '"></div></div></div>' +
+  '<div class="card" style="background:var(--bg);margin:12px 0"><b>🔥 سعر الكمية (اختياري)</b><p class="sub">اتركه فاضي لإلغاء العرض. سعر جملة القطعة الواحدة: ' + money(x.wholesale_price) + '</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric" value="' + (x.offer_qty || "") + '"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="decimal" value="' + (x.offer_price || "") + '"></div></div></div>' +
   '<label>الصور الحالية (' + m.length + ' من ' + MAXIMG + ')</label>' + (m.length ? '<div class="thumbs">' + m.map(i => '<div class="th"><img src="' + esc(imgUrl(i.path)) + '" alt=""><button class="btn ghost" onclick="delImg(' + i.id + ')">حذف</button></div>').join("") + '</div>' : '<p class="sub">ما في صور بعد.</p>') +
   '<div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)">' +
   '<div class="out" id="err"></div><button class="btn full" id="go" onclick="saveProd()">حفظ</button></div></div>');
