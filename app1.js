@@ -3,7 +3,7 @@ const SUPABASE_URL = "https://douwhdxdoqktxdocbzua.supabase.co";
 const SUPABASE_KEY = "sb_publishable_VY2Fxj8-qKfEuMex_AWgWA_Mvy7jI78";
 // =================================================
 const SLOT = (new URLSearchParams(location.search).get("s") || "").replace(/\D/g, "").slice(0, 2);
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, SLOT ? { auth: { storageKey: "sb-tijara-slot" + SLOT } } : undefined);
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: Object.assign({ lock: (name, timeout, fn) => fn() }, SLOT ? { storageKey: "sb-tijara-slot" + SLOT } : {}) });
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const money = n => Math.round(Number(n)).toLocaleString("en-US") + " ₪";
