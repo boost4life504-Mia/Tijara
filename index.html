@@ -38,6 +38,8 @@ input,select,textarea{font:inherit;padding:10px;border:1px solid var(--ln);borde
 .pc{margin:0;display:flex;flex-direction:column;gap:2px;padding:12px}
 .pc h3{margin:6px 0 0;font-size:15px}
 .sq{aspect-ratio:1;border-radius:8px;background:var(--bg);display:grid;place-items:center;font-size:60px;overflow:hidden}
+.locbox{position:absolute;inset-inline:0;top:100%;z-index:30;background:var(--sf);border:1px solid var(--ln);border-radius:8px;max-height:260px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.locitem{display:flex;justify-content:space-between;align-items:center;width:100%;padding:11px 12px;border:0;border-bottom:1px solid var(--ln);background:transparent;color:var(--ink);font:inherit;cursor:pointer;text-align:start}
 .sq img{width:100%;height:100%;object-fit:cover;display:block}
 .pc.click{cursor:pointer}
 .thumbs{display:flex;gap:8px;overflow-x:auto;padding:10px 0}
@@ -75,7 +77,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const money = n => Number(n).toLocaleString("en-US") + " ₪";
 const ICON = {"إلكترونيات":"🔌","منزل":"🏠","ملابس":"👕","عناية":"🧴"};
-const MAXIMG = 6, NEED5 = m => /product_images|description/.test(m || "") ? " — نفّذ ملف phase5.sql بـSupabase أولاً." : "";
+const whTotal = (x, q) => x.offer_qty && q >= x.offer_qty ? Math.floor(q / x.offer_qty) * Number(x.offer_price) + (q % x.offer_qty) * Number(x.wholesale_price) : q * Number(x.wholesale_price);
+const whUnit = (x, q) => whTotal(x, q) / q;
+const offerTxt = x => x.offer_qty ? "عرض: " + x.offer_qty + " قطع بـ " + money(Number(x.offer_price)) + " جملة" : "";
+const MAXIMG = 6, NEED5 = m => /product_images|description|offer_/.test(m || "") ? " — نفّذ ملفات SQL الأخيرة (phase5 وphase8) بـSupabase أولاً." : "";
 const imgUrl = p => sb.storage.from("products").getPublicUrl(p).data.publicUrl;
 const imgs = x => (x.product_images || []).slice().sort((a, b) => a.sort - b.sort || a.id - b.id);
 const thumb = (x, cat) => { const m = imgs(x); return m.length ? '<img src="' + esc(imgUrl(m[0].path)) + '" alt="' + esc(x.name) + '" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : (ICON[cat] || "📦"); };
@@ -116,7 +121,8 @@ const TIER = {bronze:"برونزي",silver:"فضي",gold:"ذهبي"};
 let ME = null, SUB = null, TAB = "login", ROLE = "merchant", CAT = "الكل", PRODUCTS = [], CATS = [], NOTE = "";
 
 // ===== المناطق والقرى =====
-const LOC = {};
+const normAr = t => String(t == null ? "" : t).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/ؤ/g, "و").replace(/ئ/g, "ي").replace(/ء/g, "").replace(/چ|گ/g, "ج").replace(/ڤ/g, "ف").replace(/پ/g, "ب").replace(/ڨ/g, "ق").replace(/[()\-]/g, " ").replace(/\s+/g, " ").trim();
+const LOC = {}, LK = new Set();
 ("جنين،مخيم جنين،قباطية،يعبد،عرابة،سيلة الحارثية،سيلة الظهر،برقين،كفر دان،الزبابدة،اليامون،ميثلون،جلبون،عانين،رابا،عجة،الفندقومية،صانور،تعنك،الجلمة،زبوبا،كفيرت،دير غزالة،طورة،بير الباشا،عرانة،مسلية،سيريس،جلقموس،كفر قود،دير أبو ضعيف،الجديدة،الطيبة (جنين)،كفر راعي،رمانة،الشهداء،المغيّر (جنين)،عرابة البطوف الغربية،" +
 "طوباس،طمون،عقابا،تياسير،مخيم الفارعة،وادي الفارعة،الزبيدات،بردلة،عين البيضا،كردلة،الفارعة،" +
 "طولكرم،مخيم طولكرم،مخيم نور شمس،عنبتا،بلعا،قفين،شويكة،دير الغصون،عتيل،علار،فرعون،اكتابا،الجاروشية،كفر اللبد،بيت ليد،ذنابة،سفارين،النزلة الشرقية،النزلة الوسطى،النزلة الغربية،صيدا،رامين،باقة الشرقية،خربة جبارة،كفر جمال،شوفة،جبارة،كفر صور،دير الغصون،" +
@@ -127,22 +133,36 @@ const LOC = {};
 "أريحا،مخيم عقبة جبر،مخيم عين السلطان،العوجا،فصايل،الجفتلك،النويعمة،الديوك،مرج نعجة،عين الحلوة،" +
 "بيت لحم،بيت جالا،بيت ساحور،مخيم الدهيشة،مخيم عايدة،مخيم العزة،الخضر،الجبعة،نحالين،حوسان،وادي فوكين،تقوع،بيت فجار،زعترة،الولجة،الدوحة،العبيدية،الشواورة،ارطاس،كيسان،جناتة،بتير،حرمله،المنية،مراح رباح،بيت تعمر،الماسرا،واد رحال،" +
 "الخليل،حلحول،دورا،يطا،الظاهرية،السموع،بني نعيم،سعير،صوريف،ترقوميا،إذنا،بيت أمر،بيت عوا،بيت كاحل،الشيوخ،خاراس،مخيم الفوار،مخيم العروب،العروب،تفوح،نوبا،بيت أولا،الرماضين،الكرمل،المعين،أم الخير،سوسيا،الريحية،رابود،دير سامت،دير العسل،بيت الروش،بيت عينون،الفوار،زيف،خرسا،الحرم الإبراهيمي،" +
-"العيزرية،أبو ديس،السواحرة،الرام،ضاحية البريد،بير نبالا،بيت حنينا البلد،حزما،الجيب،بدو،بيت إجزا،قطنة،بيت سوريك،القبيبة،بيت دقو،بيت عنان،عناتا،الزعيم،جبع،مخماس،قلنديا،مخيم قلنديا،رافات (القدس)").split("،").forEach(n => { n = n.trim(); if(n) LOC[n] = "west_bank"; });
+"العيزرية،أبو ديس،السواحرة،الرام،ضاحية البريد،بير نبالا،بيت حنينا البلد،حزما،الجيب،بدو،بيت إجزا،قطنة،بيت سوريك،القبيبة،بيت دقو،بيت عنان،عناتا،الزعيم،جبع،مخماس،قلنديا،مخيم قلنديا،رافات (القدس)").split("،").forEach(n => { n = n.trim(); if(n){ LOC[n] = "west_bank"; LK.add(normAr(n)); } });
 ("القدس،البلدة القديمة،شعفاط،مخيم شعفاط،بيت حنينا،العيساوية،الطور،جبل المكبر،صور باهر،سلوان،رأس العمود،الشيخ جراح،وادي الجوز،بيت صفافا،شرفات،كفر عقب،رأس خميس،رأس شحادة،أم طوبا،" +
 "الناصرة،كفر كنا،المشهد،الرينة،عيلوط،يافا الناصرة،دبورية،إكسال،عين ماهل،طمرة،شفاعمرو،عكا،سخنين،عرابة البطوف،دير حنا،عرب،كابول،شعب،ميعار،دالية الكرمل،عسفيا،المغار،حرفيش،يركا،جث الجليل،البقيعة،بيت جن،كفر ياسيف،أبو سنان،الجديدة المكر،ترشيحا،معليا،الجش،فسوطة،مجد الكروم،دير الأسد،البعنة،نحف،ساجور،كوكب أبو الهيجا،عيلبون،الرامة،كفر مندا،المزرعة،الزرازير،أم الغنم،طرعان،الشبلي،بسمة طبعون،عبلين،الدحي،مرجة،كفر مصر،حورفيش،الرويس،الغجر،نين،سولم،عين الأسد،بيت جن،الفريديس،جسر الزرقاء،عين حوض،" +
 "أم الفحم،باقة الغربية،جت،الطيبة،الطيرة،قلنسوة،كفر قاسم،كفر برا،جلجولية،كفر قرع،عرعرة،معاوية،مصمص،ميسر،برطعة،زلفة،مصاص،أم القطف،بسمة،المشيرفة،الجديدة،" +
 "رهط،تل السبع،حورة،عرعرة النقب،كسيفة،اللقية،شقيب السلام،ام بطين،كوكبة،الزرنوق،أبو تلول،" +
-"حيفا،يافا،اللد،الرملة،طبريا،بيسان،صفد،كرمئيل،نهاريا،العفولة،الناصرة العليا،تل أبيب،بئر السبع،نتانيا،ريشون لتسيون،بتاح تكفا،حولون،بات يام،رمات غان،بني براك،أشدود،عسقلان،كريات جات،كفار سابا،هرتسليا،رعنانا،حديرة،موديعين،كريات شمونة،أوفاكيم،ديمونا،إيلات،عراد،روش هعاين،رحوفوت،رمات هشارون،نس تسيونا،يهود،بيت شيمش،أور عكيفا،الخضيرة،كريات أتا،كريات بيالك،كريات موتسكين،كريات ياريم،نتيفوت،سديروت،أور يهودا،غديرا،ياڤني،محطة مدينة العفولة،معالوت ترشيحا،يوكنعام،زخرون يعقوب،بنيامينا،بيت شعاريم،كفار يونا،أريئيل،معاليه أدوميم،غوش عتصيون").split("،").forEach(n => { n = n.trim(); if(n && !LOC[n]) LOC[n] = "israel"; });
+"حيفا،يافا،اللد،الرملة،طبريا،بيسان،صفد،كرمئيل،نهاريا،العفولة،الناصرة العليا،تل أبيب،بئر السبع،نتانيا،ريشون لتسيون،بتاح تكفا،حولون،بات يام،رمات غان،بني براك،أشدود،عسقلان،كريات جات،كفار سابا،هرتسليا،رعنانا،حديرة،موديعين،كريات شمونة،أوفاكيم،ديمونا،إيلات،عراد،روش هعاين،رحوفوت،رمات هشارون،نس تسيونا،يهود،بيت شيمش،أور عكيفا،الخضيرة،كريات أتا،كريات بيالك،كريات موتسكين،كريات ياريم،نتيفوت،سديروت،أور يهودا،غديرا،ياڤني،محطة مدينة العفولة،معالوت ترشيحا،يوكنعام،زخرون يعقوب،بنيامينا،بيت شعاريم،كفار يونا،أريئيل،معاليه أدوميم،غوش عتصيون،" + "عكا،العفولة،عراد،عرابة،أسدود،عسقلان،باقة الغربية،بات يام،بئر السبع،بيسان،بيت شيمش،بني براك،ديمونا،إيلات،إلعاد،جفعات شموئيل،جفعاتايم،الخضيرة،حيفا،هرتسليا،هود هشارون،حولون،كفر قاسم،كرمئيل،كفار سابا،كفار يونا،كريات آتا،كريات بياليك،كريات جات،كريات ملاخي،كريات موتسكين،كريات أونو،كريات شمونة،كريات يام،معالوت ترشيحا،مجدل هعيمق،موديعين مكابيم رعوت،موديعين،موديعين عيليت،نهاريا،نيشر،نس تسيونا،نتانيا،نتيفوت،نوف هجليل،أوفاكيم،أور عكيفا،أور يهودا،بتاح تكفا،رعنانا،رمات جان،رمات هشارون،رحوفوت،ريشون لتسيون،روش هعاين،سديروت،تل أبيب يافا،طيرة الكرمل،يبنه،يهود مونوسون،يوكنعام،يوكنعام عيليت،بيتار عيليت،أريئيل،معاليه أدوميم،برديس حنا كركور،مبسيرت تسيون،جديرة،جان يبنه،زخرون يعقوب،شوهم،كدمة تسوران،يافة الناصرة،كريات طبعون،جان تكفا،بئر يعقوب،بنيامينا،جفعات عدا،جسر الزرقاء،جفعات زئيف،كابول،إيفن يهودا،أزور،تل موند،كريات عكرون،مزكيرت باتيا،رخاسيم،كوخاف يائير،حتسور هجليليت،يروحام،بير المكسور،أفرات،كريات أربع،ألفي منشه،رمات يشاي،عومر،بني عيش،بيت دجن،كتسرين،ميتار،أورنيت،لهافيم،شلومي،زيمر،طوبا الزنغرية،بيت إيل،يانوح جت،كفار فراديم،متسبي رمون،بيت أرييه،ينيئيل،هار أدار،أليخين،كفار تابور،عمانوئيل،روش بينا،مطلة،يسود همعلاه،معاليه إفرايم،قيساريا،زخرون،بيت عوفر،كفار حباد،ياد بنيامين،ريحان،كريات غات،عين ماهل،عين حوض،الفريديس،عرب العرامشة،الشاغور،الراس الأحمر،كفر سميع،كسرى،كفر كما،الناعورة،إندور،الدحي،نين،سولم،الشبلي،أم الغنم،مجدل شمس،مسعدة،بقعاثا،عين قنية،الغجر،رميش،ديشوم،الصفصاف،الجولان،حرفيش،الرامة،الجش،دير حنا،عيلبون،مجد الكروم،البعنة،ساجور،الصنوبر،يانوح،بيت جن،المنصورة،الخالصة،كفر عنان،عرب الهيب،عرب السواعد،الحمام،المجيدل،الطيرة،المثلث،وادي عارة،عارة،عرعرة،أم القطف،مصمص،برطعة الغربية،مشيرفة،إبطن،عين السهلة،جت المثلث،الطيبة المثلث،كفر برا،بير هداج،البحيرة،أبو قرينات،أبو تلول،الظاهرية النقب،وادي النعم،الفرعة،الدرجات،سعوة،القصور،السر،خشم زنة،مولدة،تراباين،الهدية،كوحلة،الكسوم،ابو قويدر،بئر الحمام،عتير،المكيمن،الزرنوق،وادي الخليل،شقيب السلام،اللقية،تل أبيب،يافا،رمات غان،بتاح تكفا،بني براك،بيت شمش،صفد،طبريا،بيسان،العفولة،عكا،نهاريا،كرمئيل،الخضيرة،هرتسليا،نتانيا،القدس الغربية،ديمونا،أوفاكيم،أشكلون،أشدود،رحوفوت،اللد،الرملة،ريشون لتسيون،رمات هشارون،بات يام،حولون،غديرا،كفار سابا،روش هعاين،موديعين،ياڤني،كريات جات،سديروت،نتيفوت،بئر السبع،دمونة،عراد،ميتسبي رمون،إيلات").split("،").forEach(n => { n = n.trim(); if(n && !LOC[n] && !LK.has(normAr(n))){ LOC[n] = "israel"; LK.add(normAr(n)); } });
+let LOCL = null;
+function locSearch(v){
+  if(!LOCL) LOCL = Object.keys(LOC).map(n => ({ n, k: normAr(n) }));
+  const q = normAr(v); if(!q) return [];
+  return LOCL.filter(x => x.k.includes(q)).map(x => ({ n: x.n, sc: x.k.startsWith(q) ? 0 : (" " + x.k).includes(" " + q) ? 1 : 2 })).sort((a, b) => a.sc - b.sc || a.n.length - b.n.length).slice(0, 8);
+}
 function initLoc(){
-  if(!$("locs")){ const d = document.createElement("datalist"); d.id = "locs"; d.innerHTML = Object.keys(LOC).map(n => '<option value="' + n + '">').join(""); document.body.appendChild(d); }
   [["c", "a"], ["cc", "ca"], ["ec", "ea"]].forEach(p => {
-    const c = $(p[0]); if(!c) return;
-    c.setAttribute("list", "locs"); c.setAttribute("autocomplete", "off"); c.placeholder = "اكتب للبحث عن المدينة أو القرية";
-    const fn = () => { const a = LOC[c.value.trim()], s = $(p[1]); if(a && s && s.value !== a){ s.value = a; s.dispatchEvent(new Event("change")); } };
-    c.addEventListener("input", fn); c.addEventListener("change", fn);
+    const c = $(p[0]); if(!c || c.dataset.loc) return; c.dataset.loc = "1";
+    c.setAttribute("autocomplete", "off"); c.placeholder = "اكتب للبحث عن المدينة أو القرية";
+    const wrap = c.parentElement; wrap.style.position = "relative";
+    const box = document.createElement("div"); box.className = "locbox"; box.style.display = "none"; wrap.appendChild(box);
+    const setArea = () => { const a = LOC[c.value.trim()], s = $(p[1]); if(a && s && s.value !== a){ s.value = a; s.dispatchEvent(new Event("change")); } };
+    const render = () => {
+      const r = locSearch(c.value); if(!normAr(c.value)){ box.style.display = "none"; return; }
+      box.innerHTML = r.length ? r.map(x => '<button type="button" class="locitem" data-n="' + esc(x.n) + '"><span>' + esc(x.n) + '</span><span class="sub">' + (LOC[x.n] === "west_bank" ? "الضفة" : "الداخل") + '</span></button>').join("") + '<div class="sub" style="padding:8px 12px">مش لاقي بلدك؟ كمّل كتابة الاسم وبينحفظ كما كتبته.</div>' : '<div class="sub" style="padding:10px 12px">مش بالقائمة. كمّل كتابة الاسم وبينحفظ كما كتبته.</div>';
+      box.style.display = "block";
+    };
+    box.addEventListener("mousedown", e => e.preventDefault());
+    box.addEventListener("click", e => { const b = e.target.closest(".locitem"); if(!b) return; c.value = b.dataset.n; box.style.display = "none"; setArea(); });
+    c.addEventListener("input", () => { render(); setArea(); }); c.addEventListener("focus", render);
+    c.addEventListener("blur", () => setTimeout(() => { box.style.display = "none"; setArea(); }, 250));
   });
 }
-
 function show(h){ $("app").innerHTML = h; window.scrollTo(0,0); initLoc(); }
 async function loadCats(withId){
   let r = await sb.from("categories").select((withId ? "id, " : "") + "name, icon").order("id");
@@ -240,7 +260,7 @@ async function merchantView(){
 let RET = {}, MBAL = null, MPAY = [];
 async function loadOrders(){
   const [o, r, b, p] = await Promise.all([
-    sb.from("orders").select("*, order_items(qty, sale_price, wholesale_price, products(name))").order("id", { ascending: false }),
+    sb.from("orders").select("*, order_items(qty, sale_price, wholesale_price, products(name, wholesale_price, offer_qty, offer_price))").order("id", { ascending: false }),
     sb.from("returns").select("*").order("id"),
     sb.rpc("my_balance"),
     sb.from("payouts").select("amount, method, note, paid_at").order("paid_at", { ascending: false }).limit(20)
@@ -307,6 +327,7 @@ function catalogHTML(){
     const cat = x.categories ? x.categories.name : "";
     return '<div class="card pc click" onclick="productPage(' + x.id + ')"><div class="sq">' + thumb(x, cat) + '</div><h3>' + esc(x.name) + '</h3><div class="sub">' + esc(cat) + '</div>' +
     '<div class="pr"><span>جملة <b>' + money(x.wholesale_price) + '</b></span><span>بيع <b>' + money(x.suggested_price) + '</b></span></div>' +
+    (x.offer_qty ? '<div class="st g" style="align-self:flex-start;margin-top:4px">🔥 ' + offerTxt(x) + '</div>' : '') +
     '<div class="mg">ربحك ' + money(x.suggested_price - x.wholesale_price) + '</div>' +
     (x.stock > 0 ? '<button class="btn full" onclick="event.stopPropagation();orderForm(' + x.id + ')">طلبية جديدة</button>' : '<div class="out" style="margin-top:auto">نفد من المخزون</div>') + '</div>';
   }).join("") + '</div>' : '<div class="card"><p class="sub">ما في منتجات معروضة بعد.</p></div>');
@@ -322,6 +343,7 @@ function detailCard(x, foot){
   (GU.length > 1 ? '<div class="thumbs">' + GU.map((u, i) => '<button class="tb ' + (i ? "" : "on") + '" onclick="setImg(' + i + ')" aria-label="صورة ' + (i + 1) + '"><img src="' + esc(u) + '" alt=""></button>').join("") + '</div>' : '') +
   '<h1 style="margin:10px 0 2px">' + esc(x.name) + '</h1><div class="sub">' + esc(cat) + '</div>' +
   '<div class="pr" style="font-size:15px;margin-top:10px"><span>سعر الجملة <b>' + money(x.wholesale_price) + '</b></span><span>بيع مقترح <b>' + money(x.suggested_price) + '</b></span></div>' +
+  (x.offer_qty ? '<div class="card" style="background:var(--bg);margin:8px 0"><b>🔥 ' + offerTxt(x) + '</b><div class="sub">يعني ' + money(Math.round(whUnit(x, x.offer_qty) * 100) / 100) + ' للقطعة بدل ' + money(x.wholesale_price) + '</div></div>' : '') +
   '<div class="mg" style="margin:6px 0">ربح التاجر ' + money(x.suggested_price - x.wholesale_price) + ' للقطعة</div><div class="sub">المتوفر: ' + x.stock + ' قطعة</div>' +
   '<h2 style="margin:16px 0 0">وصف المنتج</h2><p class="desc">' + (x.description ? esc(x.description) : "ما في وصف لهذا المنتج.") + '</p>' + foot + '</div>';
 }
@@ -342,14 +364,16 @@ function orderForm(id){
 }
 function ov(){ return { qty: Math.max(1, Math.floor(+$("cq").value) || 1), price: +$("cs").value || 0, area: $("ca").value }; }
 function upd(){
-  const v = ov(), fee = FEES[v.area] || 0, tot = v.qty * v.price;
-  $("sum").innerHTML = '<div class="row"><span>ثمن المنتجات</span><b>' + money(tot) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(fee) + '</b></div><div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot + fee) + '</b></div><div class="row"><span>ربحك</span><b class="mg">' + money((v.price - CUR.wholesale_price) * v.qty) + '</b></div>';
+  const v = ov(), fee = FEES[v.area] || 0, tot = v.qty * v.price, wh = whTotal(CUR, v.qty), base = v.qty * Number(CUR.wholesale_price);
+  $("sum").innerHTML = '<div class="row"><span>ثمن المنتجات</span><b>' + money(tot) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(fee) + '</b></div><div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot + fee) + '</b></div>' +
+    '<div class="row"><span>سعر الجملة عليك</span><b>' + money(Math.round(wh * 100) / 100) + '</b></div>' + (wh < base - 0.005 ? '<div class="row"><span class="mg">وفّرت بعرض الكمية</span><b class="mg">' + money(Math.round((base - wh) * 100) / 100) + '</b></div>' : '') +
+    '<div class="row"><span>ربحك</span><b class="mg">' + money(Math.round((tot - wh) * 100) / 100) + '</b></div>';
 }
 async function submitOrder(){
   const v = ov(), g = id => $(id).value.trim();
   if(!g("cn") || !g("cc") || !g("cad")) return setErr("اكتب اسم الزبون والمدينة والعنوان.");
   if(g("cp").replace(/\D/g, "").length < 9) return setErr("جوال الزبون لازم يكون 9 أرقام على الأقل.");
-  if(v.price < CUR.wholesale_price) return setErr("سعر البيع أقل من سعر الجملة (" + money(CUR.wholesale_price) + "). ارفع السعر.");
+  if(v.price * v.qty < whTotal(CUR, v.qty) - 0.005) return setErr("سعر البيع أقل من سعر الجملة لكميتك (" + money(Math.ceil(whUnit(CUR, v.qty) * 100) / 100) + " للقطعة). ارفع السعر.");
   if(v.qty > CUR.stock) return setErr("الكمية المتوفرة عند المورد: " + CUR.stock + " فقط.");
   $("go").disabled = true;
   const { error } = await sb.rpc("create_order", { p_customer_name: g("cn"), p_customer_phone: g("cp"), p_area: v.area, p_city: g("cc"), p_address: g("cad"), p_items: [{ product_id: CUR.id, qty: v.qty, sale_price: v.price }] });
@@ -401,7 +425,7 @@ function editOrder(id, mode){
 function updE(){
   const it = EO.order_items[0], one = EO.order_items.length === 1, fee = FEES[$("ea").value] || 0;
   const q = one ? Math.max(1, Math.floor(+$("eq").value) || 1) : 0, p = one ? (+$("es").value || 0) : 0;
-  const tot = one ? q * p : itemsTotal(EO), prof = one ? (p - it.wholesale_price) * q : orderProfit(EO);
+  const tot = one ? q * p : itemsTotal(EO), prof = one ? Math.round((p * q - (it.products && it.products.wholesale_price != null ? whTotal(it.products, q) : it.wholesale_price * q)) * 100) / 100 : orderProfit(EO);
   $("sum").innerHTML = '<div class="row"><span>ثمن المنتجات</span><b>' + money(tot) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(fee) + '</b></div><div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot + fee) + '</b></div><div class="row"><span>ربحك</span><b class="mg">' + money(prof) + '</b></div>';
 }
 async function saveEdit(){
@@ -413,7 +437,8 @@ async function saveEdit(){
   if($("eq")){
     a.p_qty = Math.floor(+$("eq").value); a.p_price = +$("es").value;
     if(!(a.p_qty >= 1)) return setErr("الكمية غير صحيحة.");
-    if(a.p_price < EO.order_items[0].wholesale_price) return setErr("سعر البيع أقل من سعر الجملة (" + money(EO.order_items[0].wholesale_price) + "). ارفع السعر.");
+    const i0 = EO.order_items[0], need = i0.products && i0.products.wholesale_price != null ? whTotal(i0.products, a.p_qty) : i0.wholesale_price * a.p_qty;
+    if(a.p_price * a.p_qty < need - 0.005) return setErr("سعر البيع أقل من سعر الجملة لكميتك (" + money(Math.ceil(need / a.p_qty * 100) / 100) + " للقطعة). ارفع السعر.");
   }
   $("go").disabled = true;
   const { error } = await sb.rpc("update_order", a);
@@ -457,12 +482,12 @@ function supProducts(){
     '<input id="aic" type="file" accept="image/*" capture="environment" hidden onchange="aiFill(this)"><input id="aig" type="file" accept="image/*" hidden onchange="aiFill(this)"><div class="sub" id="aist"></div></div><div class="two"><div><label for="sn">اسم المنتج</label><input id="sn"></div><div><label for="sc">التصنيف</label><select id="sc">' + SCATS.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div>' +
     '<div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="decimal"></div><div><label for="ss">سعر البيع المقترح (₪)</label><input id="ss" type="number" min="1" inputmode="decimal"></div></div>' +
     '<label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" value="0">' +
-    '<label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
+    '<div class="card" style="background:var(--bg);margin:12px 0"><b>🔥 عرض كمية (اختياري)</b><p class="sub">مثال: 3 قطع بـ 350 ₪ جملة، بدل 3 × السعر العادي.</p><div class="two"><div><label for="so_q">عدد القطع بالعرض</label><input id="so_q" type="number" min="2" inputmode="numeric"></div><div><label for="so_p">سعر الجملة لهذا العدد (₪)</label><input id="so_p" type="number" min="1" inputmode="decimal"></div></div></div><label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
     '<label>صور المنتج (حتى ' + MAXIMG + ')</label><div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)"><div class="out" id="err"></div><button class="btn full" id="go" onclick="addProduct()">إرسال للمراجعة</button><p class="sub">أي منتج جديد بينتظر موافقة الإدارة قبل ما يظهر للتجار.</p></div>' +
     (SP.length ? SP.map(x => {
       const b = x.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : x.status === "rejected" ? '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">مرفوض</span>' : (x.stock > 0 ? '<span class="st g">معروض</span>' : '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">نفد</span>');
       const cn = x.categories ? x.categories.name : "";
-      return '<div class="card" style="margin-top:12px"><div class="row" style="justify-content:flex-start;gap:12px"><div class="sq" style="width:72px;flex:0 0 72px;font-size:32px;cursor:pointer" onclick="supProduct(' + x.id + ')">' + thumb(x, cn) + '</div><div style="flex:1"><div class="row"><b>' + esc(x.name) + '</b>' + b + '</div><div class="sub">' + esc(cn) + ' · جملة ' + money(x.wholesale_price) + ' · بيع مقترح ' + money(x.suggested_price) + '</div><button class="btn ghost" style="margin-top:6px;padding:4px 12px" onclick="supEdit(' + x.id + ')">الوصف والصور (' + imgs(x).length + ')</button></div></div>' +
+      return '<div class="card" style="margin-top:12px"><div class="row" style="justify-content:flex-start;gap:12px"><div class="sq" style="width:72px;flex:0 0 72px;font-size:32px;cursor:pointer" onclick="supProduct(' + x.id + ')">' + thumb(x, cn) + '</div><div style="flex:1"><div class="row"><b>' + esc(x.name) + '</b>' + b + '</div><div class="sub">' + esc(cn) + ' · جملة ' + money(x.wholesale_price) + ' · بيع مقترح ' + money(x.suggested_price) + '</div>' + (x.offer_qty ? '<div class="mg">🔥 ' + offerTxt(x) + '</div>' : '') + '<button class="btn ghost" style="margin-top:6px;padding:4px 12px" onclick="supEdit(' + x.id + ')">الوصف والصور (' + imgs(x).length + ')</button></div></div>' +
         '<div class="row"><label class="sub" for="st' + x.id + '" style="margin:0">المخزون</label><span style="display:flex;gap:8px"><input id="st' + x.id + '" type="number" min="0" value="' + x.stock + '" style="width:90px"><button class="btn ghost" onclick="saveStock(' + x.id + ')">حفظ</button></span></div></div>';
     }).join("") : '<div class="card" style="margin-top:12px"><p class="sub">ما أضفت منتجات بعد. أضف أول منتج من النموذج فوق.</p></div>');
 }
@@ -507,8 +532,13 @@ async function addProduct(){
   if(!(w > 0) || !(s > 0)) return setErr("اكتب سعر الجملة وسعر البيع المقترح.");
   if(s < w) return setErr("سعر البيع المقترح لازم يكون مساوي أو أكبر من سعر الجملة.");
   if(!(q >= 0)) return setErr("الكمية غير صحيحة.");
+  const oq = Math.floor(+$("so_q").value) || 0, op = +$("so_p").value || 0;
+  if(oq || op){
+    if(oq < 2 || !(op > 0)) return setErr("للعرض اكتب عدد القطع (2 أو أكثر) وسعر الجملة لهذا العدد.");
+    if(op >= oq * w) return setErr("سعر العرض لازم يكون أقل من " + oq + " × سعر الجملة العادي (" + money(oq * w) + ").");
+  }
   $("go").disabled = true; $("go").textContent = "جارٍ الحفظ...";
-  const { data, error } = await sb.from("products").insert({ supplier_id: ME.id, category_id: +g("sc"), name: g("sn"), wholesale_price: w, suggested_price: s, stock: q, description: g("sd") || null, status: "pending" }).select("id").single();
+  const { data, error } = await sb.from("products").insert({ supplier_id: ME.id, category_id: +g("sc"), name: g("sn"), wholesale_price: w, suggested_price: s, stock: q, description: g("sd") || null, ...(oq ? { offer_qty: oq, offer_price: op } : {}), status: "pending" }).select("id").single();
   if(error){ $("go").disabled = false; $("go").textContent = "إرسال للمراجعة"; return setErr(error.message + NEED5(error.message)); }
   let bad = []; if(files.length) bad = await uploadImgs(data.id, files, 0);
   await supplierView();
@@ -526,16 +556,21 @@ function supEdit(id){
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = m.length;
   show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="supProduct(' + x.id + ')">رجوع للمنتج</button></div><h1>' + esc(x.name) + '</h1><div class="card">' +
   '<label for="ed">وصف المنتج</label><textarea id="ed" rows="7">' + esc(x.description || "") + '</textarea>' +
+  '<div class="card" style="background:var(--bg);margin:12px 0"><b>🔥 عرض كمية (اختياري)</b><p class="sub">اتركه فاضي لإلغاء العرض. سعر الجملة العادي: ' + money(x.wholesale_price) + '</p><div class="two"><div><label for="so_q">عدد القطع بالعرض</label><input id="so_q" type="number" min="2" inputmode="numeric" value="' + (x.offer_qty || "") + '"></div><div><label for="so_p">سعر الجملة لهذا العدد (₪)</label><input id="so_p" type="number" min="1" inputmode="decimal" value="' + (x.offer_price || "") + '"></div></div></div>' +
   '<label>الصور الحالية (' + m.length + ' من ' + MAXIMG + ')</label>' + (m.length ? '<div class="thumbs">' + m.map(i => '<div class="th"><img src="' + esc(imgUrl(i.path)) + '" alt=""><button class="btn ghost" onclick="delImg(' + i.id + ')">حذف</button></div>').join("") + '</div>' : '<p class="sub">ما في صور بعد.</p>') +
   '<div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)">' +
   '<div class="out" id="err"></div><button class="btn full" id="go" onclick="saveProd()">حفظ</button></div></div>');
   renderPV();
 }
 async function saveProd(){
-  const files = PF.map(p => p.f);
+  const files = PF.map(p => p.f), oq = Math.floor(+$("so_q").value) || 0, op = +$("so_p").value || 0;
+  if(oq || op){
+    if(oq < 2 || !(op > 0)) return setErr("للعرض اكتب عدد القطع (2 أو أكثر) وسعر الجملة لهذا العدد.");
+    if(op >= oq * Number(EP.wholesale_price)) return setErr("سعر العرض لازم يكون أقل من " + oq + " × سعر الجملة العادي (" + money(oq * Number(EP.wholesale_price)) + ").");
+  }
   $("go").disabled = true; $("go").textContent = "جارٍ الحفظ...";
-  const { error } = await sb.from("products").update({ description: $("ed").value.trim() || null }).eq("id", EP.id);
-  if(error){ $("go").disabled = false; $("go").textContent = "حفظ"; return setErr(error.message); }
+  const { error } = await sb.from("products").update({ description: $("ed").value.trim() || null, offer_qty: oq || null, offer_price: oq ? op : null }).eq("id", EP.id);
+  if(error){ $("go").disabled = false; $("go").textContent = "حفظ"; return setErr(error.message + NEED5(error.message)); }
   const m = imgs(EP), bad = files.length ? await uploadImgs(EP.id, files, m.length ? m[m.length - 1].sort + 1 : 0) : [];
   const id = EP.id; PF.forEach(p => URL.revokeObjectURL(p.u)); PF = [];
   await supplierView(); supProduct(id);
