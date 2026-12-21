@@ -248,7 +248,7 @@ const OSTEP = { new: 0, confirmed: 1, shipping: 2, delivered: 3, cancelled: -1 }
 async function merchantView(){
   const [c, p, s] = await Promise.all([
     loadCats(false),
-    sb.from("products").select("*, categories(name), product_images(id, path, sort)").eq("status", "approved").order("id"),
+    sb.from("products").select("*, categories(name), product_images(id, path, sort)").eq("status", "approved").order("id", { ascending: false }),
     sb.from("settings").select("key,value").like("key", "delivery_fee_%")
   ]);
   if(p.error) return fail(p.error.message + NEED5(p.error.message));
@@ -261,7 +261,7 @@ let RET = {}, MBAL = null, MPAY = [];
 async function loadOrders(){
   const [o, r, b, p] = await Promise.all([
     sb.from("orders").select("*, order_items(qty, sale_price, wholesale_price, products(name, wholesale_price, offer_qty, offer_price))").order("id", { ascending: false }),
-    sb.from("returns").select("*").order("id"),
+    sb.from("returns").select("*").order("id", { ascending: false }),
     sb.rpc("my_balance"),
     sb.from("payouts").select("amount, method, note, paid_at").order("paid_at", { ascending: false }).limit(20)
   ]);
@@ -630,7 +630,7 @@ function supEarn(){
 }
 
 // ===== الإدارة =====
-let ATAB = "ov", AD = {};
+let ATAB = "ov", AD = {}, AOPEN = null;
 async function adminView(){
   const [o, p, c, l, pf, rt, st, bl, py] = await Promise.all([
     sb.from("orders").select("*, merchant:profiles!merchant_id(business_name, full_name), order_items(qty, sale_price, wholesale_price, products(name), supplier:profiles!supplier_id(business_name))").order("id", { ascending: false }),
@@ -649,8 +649,9 @@ async function adminView(){
   drawAdmin();
 }
 function drawAdmin(){
+  if(AOPEN){ const h = AOPEN.t === "o" ? aOrderPage(AOPEN.id) : aProductPage(AOPEN.id); if(h){ show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="AOPEN=null;drawAdmin()">رجوع</button></div>' + h + '</div>'); return; } AOPEN = null; }
   const T = [["ov", "نظرة عامة"], ["ord", "الطلبات (" + AD.orders.filter(o => o.status !== "delivered" && o.status !== "cancelled").length + ")"], ["prd", "المنتجات (" + AD.allp.length + ")" + (AD.pending.length ? " · " + AD.pending.length + " جديد" : "")], ["ret", "المرتجعات" + (AD.rets.filter(r => r.status === "review").length ? " (" + AD.rets.filter(r => r.status === "review").length + ")" : "")], ["acc", "الحسابات"]];
-  show(hdr() + '<div class="wrap"><div class="tabs">' + T.map(t => '<button class="' + (ATAB === t[0] ? "on" : "") + '" onclick="ATAB=\'' + t[0] + '\';drawAdmin()">' + t[1] + '</button>').join("") + '</div>' +
+  show(hdr() + '<div class="wrap"><div class="tabs">' + T.map(t => '<button class="' + (ATAB === t[0] ? "on" : "") + '" onclick="AOPEN=null;ATAB=\'' + t[0] + '\';drawAdmin()">' + t[1] + '</button>').join("") + '</div>' +
     (ATAB === "ov" ? aOverview() : ATAB === "ord" ? aOrders() : ATAB === "prd" ? aProducts() : ATAB === "ret" ? aReturns() : aAccounts()) + '</div>');
 }
 const lsum = k => AD.ledger.filter(x => x.kind === k).reduce((a, x) => a + Number(x.amount), 0);
@@ -661,25 +662,29 @@ function aOverview(){
   return '<div class="two" style="margin-top:14px;gap:12px">' + kp("طلبات بانتظار الشحن", n("confirmed"), n("confirmed") ? "mg" : "") + kp("طلبات قيد التوصيل", n("shipping")) + kp("مبيعات مسلّمة", money(sales)) + kp("بانتظار التحصيل من التوصيل", money(wait)) +
     kp("منتجات بانتظار الموافقة", AD.pending.length) + kp("ربح المنصة (بعد التسوية)", money(lsum("platform_exit") + lsum("platform_delivery")), "mg") +
     kp("مرتجعات بانتظار البتّ", AD.rets.filter(r => r.status === "review").length, AD.rets.some(r => r.status === "review") ? "mg" : "") + kp("رصيد صندوق الضمان", money(fundBal())) + '</div>' +
+    '<h2 style="margin:18px 0 0">آخر المستجدات</h2>' + (AD.pending.length ? AD.pending.slice().sort((a, b) => b.id - a.id).slice(0, 5).map(p => '<div class="card" style="margin-top:8px;cursor:pointer" onclick="AOPEN={t:\'p\',id:' + p.id + '};drawAdmin()"><div class="row"><b>منتج جديد: ' + esc(p.name) + '</b><span class="st">بانتظار الموافقة</span></div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + '</div></div>').join("") : '') +
+    (O.length ? O.slice(0, 6).map(o => '<div class="card" style="margin-top:8px;cursor:pointer" onclick="AOPEN={t:\'o\',id:' + o.id + '};drawAdmin()"><div class="row"><b>طلبية #' + o.id + ' · ' + esc(o.customer_name) + '</b><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div><div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "") + ' × ' + i.qty).join("، ") + ' · ' + money(itemsTotal(o) + Number(o.delivery_fee)) + '</div></div>').join("") : '<p class="sub">ما في طلبيات بعد.</p>') +
     '<p class="sub" style="margin-top:14px">إجمالي الطلبيات: ' + O.length + ' · عدد الحسابات: ' + AD.profiles.length + '</p>';
 }
 function aOrders(){
   const list = AD.orders.filter(o => o.status !== "cancelled");
   if(!list.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في طلبيات بعد.</p></div>';
-  return list.map(o => {
-    const tot = itemsTotal(o) + Number(o.delivery_fee), m = o.merchant ? (o.merchant.business_name || o.merchant.full_name) : "—";
+  return list.map(o => aOrderCard(o)).join("");
+}
+function aOrderCard(o, full){
+  { const tot = itemsTotal(o) + Number(o.delivery_fee), m = o.merchant ? (o.merchant.business_name || o.merchant.full_name) : "—";
     let act = "";
     if(o.status === "new") act = '<span class="sub">بانتظار تأكيد التاجر</span>';
     else if(o.status === "confirmed") act = '<div class="two"><div><label for="co' + o.id + '">شركة التوصيل</label><select id="co' + o.id + '"><option value="">اختر</option>' + AD.couriers.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div><div><label for="tr' + o.id + '">رقم التتبع (اختياري)</label><input id="tr' + o.id + '"></div></div><button class="btn full" onclick="aShip(' + o.id + ')">تسليم لشركة التوصيل</button>';
     else if(o.status === "shipping") act = '<button class="btn full" onclick="aDeliver(' + o.id + ')">تم التسليم للزبون</button>';
     else if(o.status === "delivered") act = o.cod_received ? '<span class="st g">تمت التسوية</span>' : '<button class="btn full" onclick="aSettle(' + o.id + ')">تأكيد استلام ' + money(tot) + ' من شركة التوصيل</button>';
     const co = AD.couriers.find(c => c.id === o.courier_id);
-    return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + o.id + ' · ' + esc(m) + '</b><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div>' +
+    return '<div class="card" style="margin-top:12px">' + (full ? '' : '<div style="cursor:pointer" onclick="AOPEN={t:\'o\',id:' + o.id + '};drawAdmin()">') + '<div class="row"><b>#' + o.id + ' · ' + esc(m) + '</b><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div>' +
       '<div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "منتج") + ' × ' + i.qty + ' (' + esc(i.supplier ? i.supplier.business_name : "") + ')').join("، ") + '</div>' +
       '<div class="sub">الزبون: ' + esc(o.customer_name) + ' · ' + esc(o.customer_phone) + ' · ' + esc(o.city) + '، ' + esc(o.address) + '</div>' +
       (co ? '<div class="sub">' + esc(co.name) + (o.tracking_no ? ' · تتبع ' + esc(o.tracking_no) : '') + '</div>' : '') +
-      '<div class="row"><span>المبلغ المطلوب تحصيله</span><b>' + money(tot) + '</b></div>' + act + (["new", "confirmed", "shipping"].includes(o.status) ? '<button class="btn ghost full" onclick="editOrder(' + o.id + ',\'a\')">تعديل بيانات الزبون</button><button class="btn ghost full" style="margin-top:8px" onclick="aCancel(' + o.id + ')">إلغاء الطلبية</button>' : '') + '</div>';
-  }).join("");
+      '<div class="row"><span>المبلغ المطلوب تحصيله</span><b>' + money(tot) + '</b></div>' + (full ? '' : '<div class="sub" style="color:var(--pri)">اضغط لفتح الصفحة الكاملة ←</div></div>') + act + (["new", "confirmed", "shipping"].includes(o.status) ? '<button class="btn ghost full" onclick="editOrder(' + o.id + ',\'a\')">تعديل بيانات الزبون</button><button class="btn ghost full" style="margin-top:8px" onclick="aCancel(' + o.id + ')">إلغاء الطلبية</button>' : '') + '</div>';
+  }
 }
 function aProducts(){
   if(!AD.allp.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في منتجات بعد.</p></div>';
@@ -687,11 +692,28 @@ function aProducts(){
   const ord = { pending: 0, approved: 1, rejected: 2 };
   return AD.allp.slice().sort((a, b) => ord[a.status] - ord[b.status] || b.id - a.id).map(p => {
     const b = p.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : p.status === "approved" ? '<span class="st g">موافق عليه</span>' : '<span class="st" style="' + bad + '">مرفوض</span>';
-    return '<div class="card" style="margin-top:12px"><div class="row"><b>' + esc(p.name) + '</b>' + b + '</div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div><div class="row"><span>جملة <b>' + money(p.wholesale_price) + '</b> · بيع مقترح <b>' + money(p.suggested_price) + '</b> · مخزون ' + p.stock + '</span></div>' +
-      (p.description ? '<p class="desc sub">' + esc(p.description) + '</p>' : '') +
-      (imgs(p).length ? '<div class="thumbs">' + imgs(p).map(i => '<a href="' + esc(imgUrl(i.path)) + '" target="_blank" rel="noopener" class="tb" style="display:block"><img src="' + esc(imgUrl(i.path)) + '" alt=""></a>').join("") + '</div>' : '') +
+    return '<div class="card" style="margin-top:12px"><div style="cursor:pointer" onclick="AOPEN={t:\'p\',id:' + p.id + '};drawAdmin()"><div class="row"><b>' + esc(p.name) + '</b>' + b + '</div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div><div class="row"><span>جملة <b>' + money(p.wholesale_price) + '</b> · بيع مقترح <b>' + money(p.suggested_price) + '</b> · مخزون ' + p.stock + '</span></div>' +
+      (p.offer_qty ? '<div class="mg">🔥 ' + offerTxt(p) + '</div>' : '') +
+      (p.description ? '<p class="desc sub">' + esc(p.description).slice(0, 140) + (p.description.length > 140 ? '...' : '') + '</p>' : '') + '<div class="sub" style="color:var(--pri)">اضغط لفتح الصفحة الكاملة ←</div></div>' +
       (p.status === "pending" ? '<div class="row"><button class="btn" onclick="aReview(' + p.id + ',true)">موافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button></div>' : '') + '</div>';
   }).join("");
+}
+function aProductPage(id){
+  const p = AD.allp.find(x => x.id === id); if(!p) return "";
+  const b = p.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : p.status === "approved" ? '<span class="st g">موافق عليه</span>' : '<span class="st" style="color:var(--bad);border:1px solid var(--bad)">مرفوض</span>';
+  return detailCard(p, '<div class="row" style="margin-top:12px"><span>المورد: <b>' + esc(p.supplier ? p.supplier.business_name : "—") + '</b></span>' + b + '</div>' +
+    (p.status === "pending" ? '<div class="row" style="margin-top:12px"><button class="btn" onclick="aReview(' + p.id + ',true)">موافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button></div>' : ''));
+}
+function aOrderPage(id){
+  const o = AD.orders.find(x => x.id === id); if(!o) return "";
+  const m = o.merchant ? (o.merchant.business_name || o.merchant.full_name) : "—", it = itemsTotal(o), tot = it + Number(o.delivery_fee);
+  const lines = o.order_items.map(i => '<div class="card" style="background:var(--bg);margin:8px 0"><b>' + esc(i.products ? i.products.name : "منتج") + '</b> × ' + i.qty + '<div class="sub">المورد: ' + esc(i.supplier ? i.supplier.business_name : "") + '</div><div class="row"><span>بيع للزبون (للقطعة)</span><b>' + money(i.sale_price) + '</b></div><div class="row"><span>جملة (للقطعة)</span><b>' + money(Math.round(i.wholesale_price * 100) / 100) + '</b></div><div class="row"><span>مجموع الجملة للمورد</span><b>' + money(Math.round(i.wholesale_price * i.qty * 100) / 100) + '</b></div></div>').join("");
+  const prof = Math.round(o.order_items.reduce((a, i) => a + (i.sale_price - i.wholesale_price) * i.qty, 0) * 100) / 100;
+  return '<div class="card" style="margin-top:12px"><div class="row"><h1 style="margin:0">طلبية #' + o.id + '</h1><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div>' +
+    '<div class="sub">' + (o.created_at ? new Date(o.created_at).toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) : "") + '</div>' +
+    '<h2 style="margin:14px 0 0">التاجر</h2><p>' + esc(m) + '</p><h2 style="margin:10px 0 0">الزبون</h2><p>' + esc(o.customer_name) + ' · ' + esc(o.customer_phone) + '<br>' + esc(o.city) + '، ' + esc(o.address) + ' (' + (o.area === "israel" ? "الداخل" : "الضفة") + ')</p>' +
+    '<h2 style="margin:10px 0 0">المنتجات</h2>' + lines +
+    '<div class="row"><span>ثمن المنتجات</span><b>' + money(it) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(o.delivery_fee) + '</b></div><div class="row"><span>المطلوب تحصيله</span><b>' + money(tot) + '</b></div><div class="row"><span>ربح التاجر</span><b class="mg">' + money(prof) + '</b></div></div>' + aOrderCard(o, true);
 }
 const fundBal = () => Math.round(((AD.set.guarantee_pct || 0) / 100 * (lsum("platform_exit") + lsum("platform_delivery")) + lsum("guarantee_claim")) * 100) / 100;
 async function aUpd(id, patch){ const { error } = await sb.from("orders").update(patch).eq("id", id); if(error) return alert(error.message); adminView(); }
