@@ -90,4 +90,24 @@ async function cartConfirm(){
   if(error){ $("kgo").disabled = false; return err(error.message); }
   CART = CART.filter(l => !l.sel); saveCart(); CUST = {}; MTAB = "ord"; await merchantView();
 }
+function cartDlg(pid){
+  const x = PRODUCTS.find(p => p.id === pid); if(!x || x.stock < 1) return;
+  const o = $("qd"); if(o) o.remove();
+  const d = document.createElement("div"); d.id = "qd";
+  d.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-end;justify-content:center";
+  d.onclick = e => { if(e.target === d) d.remove(); };
+  d.innerHTML = '<div style="background:#fff;width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:18px 18px 26px;direction:rtl"><b style="font-size:17px">' + esc(x.name) + '</b><div class="sub">المتوفر: ' + x.stock + ' قطعة' + (x.offer_qty ? ' · 🔥 ' + esc(offerTxt(x, true)) : '') + '</div>' +
+    '<label style="margin-top:12px">كم قطعة بدك تضيف؟</label><div style="display:flex;gap:8px;align-items:center"><button class="btn ghost" style="width:52px;font-size:22px;padding:6px 0" onclick="qdStep(-1,' + pid + ')">−</button><input id="qdn" type="number" inputmode="numeric" min="1" max="' + x.stock + '" value="1" style="text-align:center;font-size:20px" oninput="qdUpd(' + pid + ')"><button class="btn ghost" style="width:52px;font-size:22px;padding:6px 0" onclick="qdStep(1,' + pid + ')">+</button></div>' +
+    '<div class="card" style="background:var(--bg);margin:12px 0 0" id="qdi"></div>' +
+    '<button class="btn full" style="margin-top:12px" id="qdgo" onclick="qdAdd(' + pid + ')">🛒 أضف للسلة</button><button class="btn ghost full" style="margin-top:8px" onclick="$(\'qd\').remove()">إلغاء</button></div>';
+  document.body.appendChild(d); qdUpd(pid);
+}
+function qdQty(x){ return Math.max(1, Math.min(x.stock, Math.floor(+$("qdn").value) || 1)); }
+function qdStep(dl, pid){ const x = PRODUCTS.find(p => p.id === pid); $("qdn").value = Math.max(1, Math.min(x.stock, qdQty(x) + dl)); qdUpd(pid); }
+function qdUpd(pid){
+  const x = PRODUCTS.find(p => p.id === pid), q = qdQty(x);
+  $("qdi").innerHTML = '<div class="row"><span>سعر الجملة للقطعة</span><b>' + money(whUnit(x, q)) + '</b></div><div class="row"><span>إجمالي الجملة عليك</span><b>' + money(whTotal(x, q)) + '</b></div><div class="row"><span>بيع مقترح للقطعة</span><b>' + money(x.suggested_price) + '</b></div>';
+  $("qdgo").textContent = "🛒 أضف " + q + " للسلة";
+}
+function qdAdd(pid){ const x = PRODUCTS.find(p => p.id === pid), q = qdQty(x); $("qd").remove(); addCart(pid, q); }
 window.__pc = 1;

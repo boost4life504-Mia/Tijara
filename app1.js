@@ -274,7 +274,7 @@ function catalogHTML(){
     '<div class="pr"><span>جملة <b>' + money(mp(x)) + '</b></span><span>بيع <b>' + money(x.suggested_price) + '</b></span></div>' +
     (x.offer_qty ? '<div class="st g" style="align-self:flex-start;margin-top:4px">🔥 ' + offerTxt(x, true) + '</div>' : '') +
     '<div class="mg">ربحك ' + money(x.suggested_price - mp(x)) + '</div>' +
-    (x.stock > 0 ? '<button class="btn full" onclick="event.stopPropagation();addCart(' + x.id + ')">🛒 أضف للسلة</button>' : '<div class="out" style="margin-top:auto">نفد من المخزون</div>') + '</div>';
+    (x.stock > 0 ? '<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="flex:1;padding:9px 4px" onclick="event.stopPropagation();cartDlg(' + x.id + ')">🛒 للسلة</button><button class="btn ghost" style="flex:1;padding:9px 4px" onclick="event.stopPropagation();orderForm(' + x.id + ')">اطلب الآن</button></div>' : '<div class="out" style="margin-top:auto">نفد من المخزون</div>') + '</div>';
   }).join("") + '</div>' : '<div class="card"><p class="sub">ما في منتجات معروضة بعد.</p></div>');
 }
 let GU = [];
@@ -295,7 +295,7 @@ function detailCard(x, foot, sup){
 function productPage(id){
   const x = PRODUCTS.find(p => p.id === id); if(!x) return;
   show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawMerchant()">رجوع للكتالوج</button></div>' +
-  detailCard(x, x.stock > 0 ? '<button class="btn full" style="margin-top:14px" onclick="addCart(' + x.id + ')">🛒 أضف للسلة</button><button class="btn ghost full" style="margin-top:8px" onclick="orderForm(' + x.id + ')">طلبية مباشرة بدون سلة</button>' : '<div class="out">نفد من المخزون</div>') + '</div>');
+  detailCard(x, x.stock > 0 ? '<button class="btn full" style="margin-top:14px" onclick="cartDlg(' + x.id + ')">🛒 أضف للسلة</button><button class="btn ghost full" style="margin-top:8px" onclick="orderForm(' + x.id + ')">اطلب الآن (بدون سلة)</button>' : '<div class="out">نفد من المخزون</div>') + '</div>');
 }
 function orderForm(id){
   CUR = PRODUCTS.find(x => x.id === id); if(!CUR) return;
