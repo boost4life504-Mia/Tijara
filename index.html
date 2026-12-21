@@ -233,7 +233,7 @@ async function doSignup(){
 // ===== التوجيه حسب نوع الحساب =====
 async function enter(){
   show('<p class="sub" style="padding:24px">جاري التحميل...</p>');
-  const { data: { user } } = await sb.auth.getUser();
+  const { data: { user } } = await tmo(sb.auth.getUser(), 10000);
   if(!user) return authView();
   const { data: p, error } = await sb.from("profiles").select("*").eq("id", user.id).single();
   if(error || !p) return fail("تعذر تحميل حسابك. " + (error ? error.message : ""));
@@ -904,4 +904,4 @@ async function aCancel(id){
   adminView();
 }
 function aReturns(){
-  if(!AD.v7) return '<div class="card" style="margin-top:12px"><div class="out">نفّذ ملف phase7.sql بـSupabase
+  if(!AD.v7) return '<div class="card" style="margin-top:12px"><div class="out">نفّذ ملف phase7.sq
