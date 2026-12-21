@@ -77,9 +77,13 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const money = n => Number(n).toLocaleString("en-US") + " ₪";
 const ICON = {"إلكترونيات":"🔌","منزل":"🏠","ملابس":"👕","عناية":"🧴"};
-const whTotal = (x, q) => x.offer_qty && q >= x.offer_qty ? Math.floor(q / x.offer_qty) * Number(x.offer_price) + (q % x.offer_qty) * Number(x.wholesale_price) : q * Number(x.wholesale_price);
+const mp = x => Number(x.merchant_price != null ? x.merchant_price : x.wholesale_price);
+const mRatio = x => mp(x) / Number(x.wholesale_price);
+const supTotal = (x, q) => x.offer_qty && q >= x.offer_qty ? Math.floor(q / x.offer_qty) * Number(x.offer_price) + (q % x.offer_qty) * Number(x.wholesale_price) : q * Number(x.wholesale_price);
+const whTotal = (x, q) => supTotal(x, q) * mRatio(x);
 const whUnit = (x, q) => whTotal(x, q) / q;
-const offerTxt = x => x.offer_qty ? "عرض: " + x.offer_qty + " قطع بـ " + money(Number(x.offer_price)) + " جملة" : "";
+const ic = i => Number(i.merchant_price != null ? i.merchant_price : i.wholesale_price);
+const offerTxt = (x, m) => x.offer_qty ? "عرض: " + x.offer_qty + " قطع بـ " + money(Math.round(Number(x.offer_price) * (m ? mRatio(x) : 1) * 100) / 100) + " جملة" : "";
 const MAXIMG = 6, NEED5 = m => /product_images|description|offer_/.test(m || "") ? " — نفّذ ملفات SQL الأخيرة (phase5 وphase8) بـSupabase أولاً." : "";
 const imgUrl = p => sb.storage.from("products").getPublicUrl(p).data.publicUrl;
 const imgs = x => (x.product_images || []).slice().sort((a, b) => a.sort - b.sort || a.id - b.id);
@@ -260,7 +264,7 @@ async function merchantView(){
 let RET = {}, MBAL = null, MPAY = [];
 async function loadOrders(){
   const [o, r, b, p] = await Promise.all([
-    sb.from("orders").select("*, order_items(qty, sale_price, wholesale_price, products(name, wholesale_price, offer_qty, offer_price))").order("id", { ascending: false }),
+    sb.from("orders").select("*, order_items(qty, sale_price, wholesale_price, merchant_price, products(name, wholesale_price, merchant_price, offer_qty, offer_price))").order("id", { ascending: false }),
     sb.from("returns").select("*").order("id", { ascending: false }),
     sb.rpc("my_balance"),
     sb.from("payouts").select("amount, method, note, paid_at").order("paid_at", { ascending: false }).limit(20)
@@ -298,7 +302,7 @@ async function submitReturn(id){
   if(await loadOrders()) { MTAB = "ord"; drawMerchant(); }
 }
 const itemsTotal = o => o.order_items.reduce((a, i) => a + i.sale_price * i.qty, 0);
-const orderProfit = o => o.order_items.reduce((a, i) => a + (i.sale_price - i.wholesale_price) * i.qty, 0);
+const orderProfit = o => o.order_items.reduce((a, i) => a + (i.sale_price - ic(i)) * i.qty, 0);
 function drawMerchant(){
   const d = new Date(SUB.free_until), free = d > new Date() ? "الشهر المجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() : "";
   const T = [["cat", "الكتالوج"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["pro", "الأرباح"]];
@@ -326,9 +330,9 @@ function catalogHTML(){
   (list.length ? '<div class="grid">' + list.map(x => {
     const cat = x.categories ? x.categories.name : "";
     return '<div class="card pc click" onclick="productPage(' + x.id + ')"><div class="sq">' + thumb(x, cat) + '</div><h3>' + esc(x.name) + '</h3><div class="sub">' + esc(cat) + '</div>' +
-    '<div class="pr"><span>جملة <b>' + money(x.wholesale_price) + '</b></span><span>بيع <b>' + money(x.suggested_price) + '</b></span></div>' +
-    (x.offer_qty ? '<div class="st g" style="align-self:flex-start;margin-top:4px">🔥 ' + offerTxt(x) + '</div>' : '') +
-    '<div class="mg">ربحك ' + money(x.suggested_price - x.wholesale_price) + '</div>' +
+    '<div class="pr"><span>جملة <b>' + money(mp(x)) + '</b></span><span>بيع <b>' + money(x.suggested_price) + '</b></span></div>' +
+    (x.offer_qty ? '<div class="st g" style="align-self:flex-start;margin-top:4px">🔥 ' + offerTxt(x, true) + '</div>' : '') +
+    '<div class="mg">ربحك ' + money(x.suggested_price - mp(x)) + '</div>' +
     (x.stock > 0 ? '<button class="btn full" onclick="event.stopPropagation();orderForm(' + x.id + ')">طلبية جديدة</button>' : '<div class="out" style="margin-top:auto">نفد من المخزون</div>') + '</div>';
   }).join("") + '</div>' : '<div class="card"><p class="sub">ما في منتجات معروضة بعد.</p></div>');
 }
@@ -342,9 +346,9 @@ function detailCard(x, foot, sup){
   return '<div class="card" style="margin-top:12px"><div class="sq" id="gm" style="font-size:90px">' + (GU.length ? '<img src="' + esc(GU[0]) + '" alt="' + esc(x.name) + '">' : (ICON[cat] || "📦")) + '</div>' +
   (GU.length > 1 ? '<div class="thumbs">' + GU.map((u, i) => '<button class="tb ' + (i ? "" : "on") + '" onclick="setImg(' + i + ')" aria-label="صورة ' + (i + 1) + '"><img src="' + esc(u) + '" alt=""></button>').join("") + '</div>' : '') +
   '<h1 style="margin:10px 0 2px">' + esc(x.name) + '</h1><div class="sub">' + esc(cat) + '</div>' +
-  '<div class="pr" style="font-size:15px;margin-top:10px"><span>' + (sup ? "سعر القطعة" : "سعر الجملة") + ' <b>' + money(x.wholesale_price) + '</b></span>' + (sup ? '' : '<span>بيع مقترح <b>' + money(x.suggested_price) + '</b></span>') + '</div>' +
-  (x.offer_qty ? '<div class="card" style="background:var(--bg);margin:8px 0"><b>🔥 ' + offerTxt(x) + '</b><div class="sub">يعني ' + money(Math.round(whUnit(x, x.offer_qty) * 100) / 100) + ' للقطعة بدل ' + money(x.wholesale_price) + '</div></div>' : '') +
-  (sup ? '' : '<div class="mg" style="margin:6px 0">ربح التاجر ' + money(x.suggested_price - x.wholesale_price) + ' للقطعة</div>') + '<div class="sub">المتوفر: ' + x.stock + ' قطعة</div>' +
+  '<div class="pr" style="font-size:15px;margin-top:10px"><span>' + (sup ? "سعر القطعة" : "سعر الجملة") + ' <b>' + money(sup ? x.wholesale_price : mp(x)) + '</b></span>' + (sup ? '' : '<span>بيع مقترح <b>' + money(x.suggested_price) + '</b></span>') + '</div>' +
+  (x.offer_qty ? '<div class="card" style="background:var(--bg);margin:8px 0"><b>🔥 ' + offerTxt(x, !sup) + '</b><div class="sub">يعني ' + money(Math.round((sup ? supTotal(x, x.offer_qty) / x.offer_qty : whUnit(x, x.offer_qty)) * 100) / 100) + ' للقطعة بدل ' + money(sup ? x.wholesale_price : mp(x)) + '</div></div>' : '') +
+  (sup ? '' : '<div class="mg" style="margin:6px 0">ربح التاجر ' + money(x.suggested_price - mp(x)) + ' للقطعة</div>') + '<div class="sub">المتوفر: ' + x.stock + ' قطعة</div>' +
   '<h2 style="margin:16px 0 0">وصف المنتج</h2><p class="desc">' + (x.description ? esc(x.description) : "ما في وصف لهذا المنتج.") + '</p>' + foot + '</div>';
 }
 function productPage(id){
@@ -376,7 +380,7 @@ function syncTot(qi, pi, ti){
 function ov(){ return { qty: Math.max(1, Math.floor(+$("cq").value) || 1), price: +$("cs").value || 0, area: $("ca").value }; }
 function upd(){
   syncTot("cq", "cs", "ct");
-  const v = ov(), fee = FEES[v.area] || 0, tot = v.qty * v.price, wh = whTotal(CUR, v.qty), base = v.qty * Number(CUR.wholesale_price);
+  const v = ov(), fee = FEES[v.area] || 0, tot = v.qty * v.price, wh = whTotal(CUR, v.qty), base = v.qty * mp(CUR);
   $("sum").innerHTML = '<div class="row"><span>ثمن المنتجات</span><b>' + money(tot) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(fee) + '</b></div><div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot + fee) + '</b></div>' +
     '<div class="row"><span>سعر الجملة عليك</span><b>' + money(Math.round(wh * 100) / 100) + '</b></div>' + (wh < base - 0.005 ? '<div class="row"><span class="mg">وفّرت بعرض الكمية</span><b class="mg">' + money(Math.round((base - wh) * 100) / 100) + '</b></div>' : '') +
     '<div class="row"><span>ربحك</span><b class="mg">' + money(Math.round((tot - wh) * 100) / 100) + '</b></div>';
@@ -438,7 +442,7 @@ function updE(){
   if($("et")) syncTot("eq", "es", "et");
   const it = EO.order_items[0], one = EO.order_items.length === 1, fee = FEES[$("ea").value] || 0;
   const q = one ? Math.max(1, Math.floor(+$("eq").value) || 1) : 0, p = one ? (+$("es").value || 0) : 0;
-  const tot = one ? q * p : itemsTotal(EO), prof = one ? Math.round((p * q - (it.products && it.products.wholesale_price != null ? whTotal(it.products, q) : it.wholesale_price * q)) * 100) / 100 : orderProfit(EO);
+  const tot = one ? q * p : itemsTotal(EO), prof = one ? Math.round((p * q - (it.products && it.products.wholesale_price != null ? whTotal(it.products, q) : ic(it) * q)) * 100) / 100 : orderProfit(EO);
   $("sum").innerHTML = '<div class="row"><span>ثمن المنتجات</span><b>' + money(tot) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(fee) + '</b></div><div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot + fee) + '</b></div><div class="row"><span>ربحك</span><b class="mg">' + money(prof) + '</b></div>';
 }
 async function saveEdit(){
@@ -450,7 +454,7 @@ async function saveEdit(){
   if($("eq")){
     a.p_qty = Math.floor(+$("eq").value); a.p_price = +$("es").value;
     if(!(a.p_qty >= 1)) return setErr("الكمية غير صحيحة.");
-    const i0 = EO.order_items[0], need = i0.products && i0.products.wholesale_price != null ? whTotal(i0.products, a.p_qty) : i0.wholesale_price * a.p_qty;
+    const i0 = EO.order_items[0], need = i0.products && i0.products.wholesale_price != null ? whTotal(i0.products, a.p_qty) : ic(i0) * a.p_qty;
     if(a.p_price * a.p_qty < need - 0.005) return setErr("سعر البيع أقل من سعر الجملة لكميتك (" + money(Math.ceil(need / a.p_qty * 100) / 100) + " للقطعة). ارفع السعر.");
   }
   $("go").disabled = true;
@@ -639,7 +643,7 @@ function supEarn(){
 let ATAB = "ov", AD = {}, AOPEN = null;
 async function adminView(){
   const [o, p, c, l, pf, rt, st, bl, py] = await Promise.all([
-    sb.from("orders").select("*, merchant:profiles!merchant_id(business_name, full_name), order_items(qty, sale_price, wholesale_price, products(name), supplier:profiles!supplier_id(business_name))").order("id", { ascending: false }),
+    sb.from("orders").select("*, merchant:profiles!merchant_id(business_name, full_name), order_items(qty, sale_price, wholesale_price, merchant_price, products(name), supplier:profiles!supplier_id(business_name))").order("id", { ascending: false }),
     sb.from("products").select("*, categories(name), supplier:profiles!supplier_id(business_name), product_images(id, path, sort)").order("id", { ascending: false }),
     sb.from("couriers").select("*").order("id"),
     sb.from("ledger").select("*"),
@@ -666,7 +670,7 @@ function aOverview(){
   const O = AD.orders, n = s => O.filter(o => o.status === s).length, del = O.filter(o => o.status === "delivered");
   const sales = del.reduce((a, o) => a + itemsTotal(o), 0), wait = del.filter(o => !o.cod_received).reduce((a, o) => a + itemsTotal(o) + Number(o.delivery_fee), 0);
   return '<div class="two" style="margin-top:14px;gap:12px">' + kp("طلبات بانتظار الشحن", n("confirmed"), n("confirmed") ? "mg" : "") + kp("طلبات قيد التوصيل", n("shipping")) + kp("مبيعات مسلّمة", money(sales)) + kp("بانتظار التحصيل من التوصيل", money(wait)) +
-    kp("منتجات بانتظار الموافقة", AD.pending.length) + kp("ربح المنصة (بعد التسوية)", money(lsum("platform_exit") + lsum("platform_delivery")), "mg") +
+    kp("منتجات بانتظار الموافقة", AD.pending.length) + kp("ربح المنصة (بعد التسوية)", money(lsum("platform_exit") + lsum("platform_delivery") + lsum("platform_markup")), "mg") +
     kp("مرتجعات بانتظار البتّ", AD.rets.filter(r => r.status === "review").length, AD.rets.some(r => r.status === "review") ? "mg" : "") + kp("رصيد صندوق الضمان", money(fundBal())) + '</div>' +
     '<h2 style="margin:18px 0 0">آخر المستجدات</h2>' + (AD.pending.length ? AD.pending.slice().sort((a, b) => b.id - a.id).slice(0, 5).map(p => '<div class="card" style="margin-top:8px;cursor:pointer" onclick="AOPEN={t:\'p\',id:' + p.id + '};drawAdmin()"><div class="row"><b>منتج جديد: ' + esc(p.name) + '</b><span class="st">بانتظار الموافقة</span></div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + '</div></div>').join("") : '') +
     (O.length ? O.slice(0, 6).map(o => '<div class="card" style="margin-top:8px;cursor:pointer" onclick="AOPEN={t:\'o\',id:' + o.id + '};drawAdmin()"><div class="row"><b>طلبية #' + o.id + ' · ' + esc(o.customer_name) + '</b><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div><div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "") + ' × ' + i.qty).join("، ") + ' · ' + money(itemsTotal(o) + Number(o.delivery_fee)) + '</div></div>').join("") : '<p class="sub">ما في طلبيات بعد.</p>') +
@@ -698,8 +702,8 @@ function aProducts(){
   const ord = { pending: 0, approved: 1, rejected: 2 };
   return AD.allp.slice().sort((a, b) => ord[a.status] - ord[b.status] || b.id - a.id).map(p => {
     const b = p.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : p.status === "approved" ? '<span class="st g">موافق عليه</span>' : '<span class="st" style="' + bad + '">مرفوض</span>';
-    return '<div class="card" style="margin-top:12px"><div style="cursor:pointer" onclick="AOPEN={t:\'p\',id:' + p.id + '};drawAdmin()"><div class="row"><b>' + esc(p.name) + '</b>' + b + '</div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div><div class="row"><span>جملة <b>' + money(p.wholesale_price) + '</b> · ' + (Number(p.suggested_price) > Number(p.wholesale_price) ? 'بيع للزبون <b>' + money(p.suggested_price) + '</b>' : '<b class="mg">لسا ما انحدد سعر البيع</b>') + ' · مخزون ' + p.stock + '</span></div>' +
-      (p.offer_qty ? '<div class="mg">🔥 ' + offerTxt(p) + '</div>' : '') +
+    return '<div class="card" style="margin-top:12px"><div style="cursor:pointer" onclick="AOPEN={t:\'p\',id:' + p.id + '};drawAdmin()"><div class="row"><b>' + esc(p.name) + '</b>' + b + '</div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div><div class="row"><span>مورد <b>' + money(p.wholesale_price) + '</b> · تاجر <b>' + money(mp(p)) + '</b> · ' + (Number(p.suggested_price) > mp(p) ? 'بيع للزبون <b>' + money(p.suggested_price) + '</b>' : '<b class="mg">لسا ما انحدد سعر البيع للزبون</b>') + ' · مخزون ' + p.stock + '</span></div>' +
+      (p.offer_qty ? '<div class="mg">🔥 مورد: ' + offerTxt(p) + ' · تاجر: ' + offerTxt(p, true) + '</div>' : '') +
       (p.description ? '<p class="desc sub">' + esc(p.description).slice(0, 140) + (p.description.length > 140 ? '...' : '') + '</p>' : '') + '<div class="sub" style="color:var(--pri)">اضغط لفتح الصفحة الكاملة ←</div></div>' +
       '</div>';
   }).join("");
@@ -708,21 +712,26 @@ function aProductPage(id){
   const p = AD.allp.find(x => x.id === id); if(!p) return "";
   const b = p.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : p.status === "approved" ? '<span class="st g">موافق عليه</span>' : '<span class="st" style="color:var(--bad);border:1px solid var(--bad)">مرفوض</span>';
   return detailCard(p, '<div class="row" style="margin-top:12px"><span>المورد: <b>' + esc(p.supplier ? p.supplier.business_name : "—") + '</b></span>' + b + '</div>' +
-    '<div class="card" style="background:var(--bg);margin:12px 0 0"><b>تسعير الإدارة</b><p class="sub">سعر المورد للقطعة: ' + money(p.wholesale_price) + (p.offer_qty ? ' · ' + offerTxt(p) : '') + '</p><label for="ap" style="margin-top:0">سعر البيع المقترح للزبون (₪)</label><input id="ap" type="number" min="' + p.wholesale_price + '" inputmode="decimal" value="' + (Number(p.suggested_price) > Number(p.wholesale_price) ? p.suggested_price : "") + '"><div class="out" id="err"></div><div class="row" style="margin-top:10px">' +
-    (p.status === "pending" ? '<button class="btn" onclick="aApprove(' + p.id + ')">حفظ السعر وموافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button>' : '<button class="btn" onclick="aSetPrice(' + p.id + ')">حفظ السعر</button>') + '</div></div>');
+    '<div class="card" style="background:var(--bg);margin:12px 0 0"><b>تسعير الإدارة</b>' +
+    '<div class="row"><span>سعر المورد للقطعة</span><b>' + money(p.wholesale_price) + '</b></div>' + (p.offer_qty ? '<div class="row"><span>عرض المورد</span><b>' + offerTxt(p) + '</b></div>' : '') +
+    '<div class="row"><span>+ ' + (AD.set.merchant_markup_pct == null ? 10 : AD.set.merchant_markup_pct) + '% ربح المنصة تلقائياً</span><b>' + money(Math.round(Number(p.wholesale_price) * (1 + (AD.set.merchant_markup_pct == null ? 10 : AD.set.merchant_markup_pct) / 100) * 100) / 100) + '</b></div>' +
+    '<p class="sub">زيد عليه ربح المنصة والشحن والتوصيل إذا بدك، وهذا هو السعر النهائي للتاجر.</p>' +
+    '<label for="am" style="margin-top:0">السعر النهائي للتاجر (₪)</label><input id="am" type="number" min="' + p.wholesale_price + '" inputmode="decimal" value="' + mp(p) + '">' +
+    '<label for="ap">سعر البيع المقترح للزبون (₪)</label><input id="ap" type="number" min="' + p.wholesale_price + '" inputmode="decimal" value="' + (Number(p.suggested_price) > mp(p) ? p.suggested_price : "") + '"><div class="out" id="err"></div><div class="row" style="margin-top:10px">' +
+    (p.status === "pending" ? '<button class="btn" onclick="aApprove(' + p.id + ')">حفظ الأسعار وموافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button>' : '<button class="btn" onclick="aSetPrice(' + p.id + ')">حفظ الأسعار</button>') + '</div></div>');
 }
 function aOrderPage(id){
   const o = AD.orders.find(x => x.id === id); if(!o) return "";
   const m = o.merchant ? (o.merchant.business_name || o.merchant.full_name) : "—", it = itemsTotal(o), tot = it + Number(o.delivery_fee);
-  const lines = o.order_items.map(i => '<div class="card" style="background:var(--bg);margin:8px 0"><b>' + esc(i.products ? i.products.name : "منتج") + '</b> × ' + i.qty + '<div class="sub">المورد: ' + esc(i.supplier ? i.supplier.business_name : "") + '</div><div class="row"><span>بيع للزبون (للقطعة)</span><b>' + money(i.sale_price) + '</b></div><div class="row"><span>جملة (للقطعة)</span><b>' + money(Math.round(i.wholesale_price * 100) / 100) + '</b></div><div class="row"><span>مجموع الجملة للمورد</span><b>' + money(Math.round(i.wholesale_price * i.qty * 100) / 100) + '</b></div></div>').join("");
-  const prof = Math.round(o.order_items.reduce((a, i) => a + (i.sale_price - i.wholesale_price) * i.qty, 0) * 100) / 100;
+  const lines = o.order_items.map(i => '<div class="card" style="background:var(--bg);margin:8px 0"><b>' + esc(i.products ? i.products.name : "منتج") + '</b> × ' + i.qty + '<div class="sub">المورد: ' + esc(i.supplier ? i.supplier.business_name : "") + '</div><div class="row"><span>بيع للزبون (للقطعة)</span><b>' + money(i.sale_price) + '</b></div><div class="row"><span>سعر المورد (للقطعة)</span><b>' + money(Math.round(i.wholesale_price * 100) / 100) + '</b></div><div class="row"><span>سعر التاجر (للقطعة)</span><b>' + money(Math.round(ic(i) * 100) / 100) + '</b></div><div class="row"><span>مجموع المورد</span><b>' + money(Math.round(i.wholesale_price * i.qty * 100) / 100) + '</b></div><div class="row"><span>ربح المنصة من الفرق</span><b>' + money(Math.round((ic(i) - i.wholesale_price) * i.qty * 100) / 100) + '</b></div></div>').join("");
+  const prof = Math.round(o.order_items.reduce((a, i) => a + (i.sale_price - ic(i)) * i.qty, 0) * 100) / 100;
   return '<div class="card" style="margin-top:12px"><div class="row"><h1 style="margin:0">طلبية #' + o.id + '</h1><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div>' +
     '<div class="sub">' + (o.created_at ? new Date(o.created_at).toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) : "") + '</div>' +
     '<h2 style="margin:14px 0 0">التاجر</h2><p>' + esc(m) + '</p><h2 style="margin:10px 0 0">الزبون</h2><p>' + esc(o.customer_name) + ' · ' + esc(o.customer_phone) + '<br>' + esc(o.city) + '، ' + esc(o.address) + ' (' + (o.area === "israel" ? "الداخل" : "الضفة") + ')</p>' +
     '<h2 style="margin:10px 0 0">المنتجات</h2>' + lines +
     '<div class="row"><span>ثمن المنتجات</span><b>' + money(it) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(o.delivery_fee) + '</b></div><div class="row"><span>المطلوب تحصيله</span><b>' + money(tot) + '</b></div><div class="row"><span>ربح التاجر</span><b class="mg">' + money(prof) + '</b></div></div>' + aOrderCard(o, true);
 }
-const fundBal = () => Math.round(((AD.set.guarantee_pct || 0) / 100 * (lsum("platform_exit") + lsum("platform_delivery")) + lsum("guarantee_claim")) * 100) / 100;
+const fundBal = () => Math.round(((AD.set.guarantee_pct || 0) / 100 * (lsum("platform_exit") + lsum("platform_delivery") + lsum("platform_markup")) + lsum("guarantee_claim")) * 100) / 100;
 async function aUpd(id, patch){ const { error } = await sb.from("orders").update(patch).eq("id", id); if(error) return alert(error.message); adminView(); }
 async function aShip(id){ const c = $("co" + id).value; if(!c) return alert("اختر شركة التوصيل أولاً."); await aUpd(id, { status: "shipping", courier_id: +c, tracking_no: $("tr" + id).value.trim() || null }); }
 async function aDeliver(id){ await aUpd(id, { status: "delivered" }); }
@@ -760,8 +769,8 @@ async function aRejectRet(id){
 function aAccounts(){
   const nm = id => { const p = AD.profiles.find(x => x.id === id); return p ? (p.business_name || p.full_name) : "—"; };
   const cn = id => { const c = AD.couriers.find(x => x.id === id); return c ? c.name : "—"; };
-  const pe = lsum("platform_exit"), pd = lsum("platform_delivery");
-  let h = '<div class="card" style="margin-top:12px"><b>ربح المنصة</b><div class="row"><span>ربح الخروج (البيع)</span><b>' + money(pe) + '</b></div><div class="row"><span>ربح التوصيل</span><b>' + money(pd) + '</b></div><div class="row"><span>المجموع</span><b class="mg">' + money(pe + pd) + '</b></div>' +
+  const pe = lsum("platform_exit"), pd = lsum("platform_delivery"), pm = lsum("platform_markup");
+  let h = '<div class="card" style="margin-top:12px"><b>ربح المنصة</b><div class="row"><span>ربح الخروج (البيع)</span><b>' + money(pe) + '</b></div><div class="row"><span>ربح التوصيل</span><b>' + money(pd) + '</b></div><div class="row"><span>ربح فوق سعر المورد (10%+)</span><b>' + money(pm) + '</b></div><div class="row"><span>المجموع</span><b class="mg">' + money(pe + pd + pm) + '</b></div>' +
     '<div class="row"><span>رصيد صندوق الضمان (' + (AD.set.guarantee_pct || 0) + '% من الربح)</span><b>' + money(fundBal()) + '</b></div></div>';
   if(!AD.bal){ h += '<div class="card" style="margin-top:12px"><div class="out">نفّذ ملف phase7.sql بـSupabase لتفعيل المستحقات والدفعات.</div></div>'; }
   else {
@@ -792,9 +801,9 @@ async function aTiers(){
   alert("تم تحديث المستويات. عدد الحسابات اللي تغيّر مستواها: " + data); adminView();
 }
 async function aSetPrice(id, quiet){
-  const v = +$("ap").value; if(!(v > 0)){ setErr("اكتب سعر البيع المقترح."); return false; }
-  const { error } = await sb.rpc("admin_set_price", { p_id: id, p_price: v });
-  if(error){ setErr(error.message + (/admin_set_price/.test(error.message) ? " — نفّذ ملف phase9.sql بـSupabase أولاً." : "")); return false; }
+  const m = +$("am").value, v = +$("ap").value; if(!(m > 0) || !(v > 0)){ setErr("اكتب سعر التاجر وسعر البيع المقترح."); return false; }
+  const { error } = await sb.rpc("admin_set_prices", { p_id: id, p_merchant: m, p_suggested: v });
+  if(error){ setErr(error.message + (/admin_set_prices/.test(error.message) ? " — نفّذ ملف phase10.sql بـSupabase أولاً." : "")); return false; }
   if(!quiet) adminView(); return true;
 }
 async function aApprove(id){ if(await aSetPrice(id, true)) aReview(id, true); }
