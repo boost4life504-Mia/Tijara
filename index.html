@@ -80,10 +80,10 @@ const ICON = {"إلكترونيات":"🔌","منزل":"🏠","ملابس":"👕
 const mp = x => Number(x.merchant_price != null ? x.merchant_price : x.wholesale_price);
 const mRatio = x => mp(x) / Number(x.wholesale_price);
 const supTotal = (x, q) => x.offer_qty && q >= x.offer_qty ? Math.floor(q / x.offer_qty) * Number(x.offer_price) + (q % x.offer_qty) * Number(x.wholesale_price) : q * Number(x.wholesale_price);
-const whTotal = (x, q) => supTotal(x, q) * mRatio(x);
+const whTotal = (x, q) => supTotal(x, q) + q * (mp(x) - Number(x.wholesale_price));
 const whUnit = (x, q) => whTotal(x, q) / q;
 const ic = i => Number(i.merchant_price != null ? i.merchant_price : i.wholesale_price);
-const offerTxt = (x, m) => x.offer_qty ? "عرض: " + x.offer_qty + " قطع بـ " + money(Math.round(Number(x.offer_price) * (m ? mRatio(x) : 1) * 100) / 100) + " جملة" : "";
+const offerTxt = (x, m) => x.offer_qty ? "عرض: " + x.offer_qty + " قطع بـ " + money(Math.round((Number(x.offer_price) + (m ? x.offer_qty * (mp(x) - Number(x.wholesale_price)) : 0)) * 100) / 100) + " جملة" : "";
 const MAXIMG = 6, NEED5 = m => /product_images|description|offer_/.test(m || "") ? " — نفّذ ملفات SQL الأخيرة (phase5 وphase8) بـSupabase أولاً." : "";
 const imgUrl = p => sb.storage.from("products").getPublicUrl(p).data.publicUrl;
 const imgs = x => (x.product_images || []).slice().sort((a, b) => a.sort - b.sort || a.id - b.id);
