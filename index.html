@@ -65,7 +65,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><p id="boot" style="padding:24px;font-family:sans-serif;color:#888">نسخة 23 · جاري التحميل...</p></div><script>setTimeout(function(){var b=document.getElementById("boot");if(b)b.innerHTML="نسخة 23 · الصفحة وصلت لكن البرنامج ما اشتغل. صوّر هالشاشة وابعتها."},6000)</script>
 <script>
 (function(){
   function box(m){ try{ var d = document.getElementById("errbox"); if(!d){ d = document.createElement("div"); d.id = "errbox"; d.style.cssText = "position:fixed;inset:auto 8px 8px 8px;z-index:99999;background:#fff3f3;color:#a00;border:1px solid #a00;border-radius:10px;padding:12px;font:14px/1.5 sans-serif;direction:ltr;max-height:45vh;overflow:auto"; (document.body || document.documentElement).appendChild(d); } d.textContent = "خطأ: " + m + "  —  صوّر هالرسالة وابعتها"; }catch(e){} }
@@ -899,9 +899,4 @@ async function aDeliver(id){ await aUpd(id, { status: "delivered" }); }
 async function aSettle(id){ const { error } = await sb.rpc("settle_order", { o_id: id }); if(error) return alert(error.code === "PGRST202" ? "نفّذ ملف SQL الخاص بالمرحلة الثالثة أولاً بـSupabase." : error.message); adminView(); }
 async function aCancel(id){
   const why = prompt("سبب الإلغاء (اختياري). المخزون رح يرجع للمورد:", ""); if(why === null) return;
-  const { error } = await sb.rpc("cancel_order", { o_id: id, p_reason: why });
-  if(error) return alert(error.code === "PGRST202" ? "نفّذ ملف phase7.sql بـSupabase أولاً." : error.message);
-  adminView();
-}
-function aReturns(){
-  if(!AD.v7) return '<div class="card" style="margin-top:12px"><div class="out">نفّذ ملف phase7.sq
+  const { error } = await sb.rpc("cancel_order", { o_id: id,
