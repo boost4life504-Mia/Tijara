@@ -2,7 +2,8 @@
 const SUPABASE_URL = "https://douwhdxdoqktxdocbzua.supabase.co";
 const SUPABASE_KEY = "sb_publishable_VY2Fxj8-qKfEuMex_AWgWA_Mvy7jI78";
 // =================================================
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const SLOT = (new URLSearchParams(location.search).get("s") || "").replace(/\D/g, "").slice(0, 2);
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, SLOT ? { auth: { storageKey: "sb-tijara-slot" + SLOT } } : undefined);
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const money = n => Math.round(Number(n)).toLocaleString("en-US") + " ₪";
@@ -114,7 +115,7 @@ function hdr(){
   return '<header><div class="hd"><b>المخزن التجاري</b><span><span class="sub">' + esc(ME.business_name || ME.full_name) + '</span> <button class="btn ghost" style="padding:5px 12px" onclick="logout()">خروج</button></span></div></header>';
 }
 function fail(msg){ show('<div class="wrap narrow"><h1>صار خطأ</h1><div class="card"><div class="out">' + esc(msg) + '</div><button class="btn full" onclick="logout()">العودة لتسجيل الدخول</button></div></div>'); }
-async function logout(){ await sb.auth.signOut(); ME = null; SUB = null; TAB = "login"; authView(); }
+async function logout(){ await sb.auth.signOut({ scope: "local" }); ME = null; SUB = null; TAB = "login"; authView(); }
 
 // ===== الدخول والتسجيل =====
 function authView(){
@@ -129,7 +130,7 @@ function authView(){
     '<div><label for="c">المدينة</label><input id="c"></div><div></div>' +
     '<div><label for="e">الإيميل</label><input id="e" type="email" autocomplete="email"></div><div><label for="p">كلمة المرور (6 خانات على الأقل)</label><input id="p" type="password" autocomplete="new-password"></div></div>' +
     '<div class="out" id="err"></div><button class="btn full" onclick="doSignup()">إنشاء الحساب</button>') +
-  '</div></div>');
+  '</div><div class="sub" style="margin-top:14px;text-align:center">بدك تدخل بحساب ثاني بنفس الوقت؟ ' + (SLOT ? '<b>(نافذة حساب ' + SLOT + ')</b> · ' : '') + '<a href="?s=2" target="_blank">حساب 2</a> · <a href="?s=3" target="_blank">حساب 3</a> · <a href="./" target="_blank">الرئيسي</a></div></div>');
 }
 function setErr(t){ $("err").textContent = t; }
 async function doLogin(){

@@ -375,7 +375,15 @@ function aShipTab(){
   return '<h2 style="margin:14px 0 0">قيد التوصيل (' + sh.length + ')</h2>' + (sh.length ? sh.map(card).join("") : '<div class="card" style="margin-top:8px"><p class="sub">ما في شحنات قيد التوصيل.</p></div>') +
     (dl.length ? '<h2 style="margin:18px 0 0">آخر المسلَّمة</h2>' + dl.map(o => '<div class="card" style="margin-top:8px"><div class="row"><b>#' + o.id + ' · ' + esc(o.city) + '</b><span class="st g">✅ تم التسليم</span></div>' + shipBox(o) + '</div>').join("") : '');
 }
-async function aSaveShip(id){ const { error } = await sb.from("orders").update(shipPatch(id)).eq("id", id); if(error) return alert(error.message + (/driver_name|eta/.test(error.message) ? " — نفّذ ملف phase14.sql بـSupabase أولاً." : "")); adminView(); }
+async function aSaveShip(id){
+  const out = $("err" + id);
+  try{
+    const { data, error } = await sb.from("orders").update(shipPatch(id)).eq("id", id).select("id");
+    if(error){ out.style.color = "var(--bad)"; out.textContent = error.message + (/driver_name|eta/.test(error.message) ? " — نفّذ ملف phase14.sql بـSupabase أولاً." : ""); return; }
+    if(!data || !data.length){ out.style.color = "var(--bad)"; out.textContent = "ما انحفظ: الصلاحية رفضت التعديل (0 صفوف). صوّر هالرسالة وابعتها."; return; }
+    out.style.color = "var(--pri)"; out.textContent = "✅ انحفظ"; setTimeout(adminView, 600);
+  }catch(e){ out.style.color = "var(--bad)"; out.textContent = "خطأ: " + e.message; }
+}
 async function aShip(id){ const c = $("co" + id).value; if(!c) return alert("اختر شركة التوصيل أولاً."); await aUpd(id, Object.assign({ status: "shipping", courier_id: +c, tracking_no: $("tr" + id).value.trim() || null }, shipPatch(id))); }
 async function aDeliver(id){ await aUpd(id, { status: "delivered" }); }
 async function aSettle(id){ const { error } = await sb.rpc("settle_order", { o_id: id }); if(error) return alert(error.code === "PGRST202" ? "نفّذ ملف SQL الخاص بالمرحلة الثالثة أولاً بـSupabase." : error.message); adminView(); }
