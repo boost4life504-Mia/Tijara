@@ -3,7 +3,7 @@ const SUPABASE_URL = "https://douwhdxdoqktxdocbzua.supabase.co";
 const SUPABASE_KEY = "sb_publishable_VY2Fxj8-qKfEuMex_AWgWA_Mvy7jI78";
 // =================================================
 const SLOT = (new URLSearchParams(location.search).get("s") || "").replace(/\D/g, "").slice(0, 2);
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: Object.assign({ lock: (name, timeout, fn) => fn() }, SLOT ? { storageKey: "sb-tijara-slot" + SLOT } : {}) });
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: Object.assign({ lock: (name, timeout, fn) => fn(), storage: window.sessionStorage }, SLOT ? { storageKey: "sb-tijara-slot" + SLOT } : {}) });
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const money = n => Math.round(Number(n)).toLocaleString("en-US") + " ₪";
@@ -130,7 +130,7 @@ function authView(){
     '<div><label for="c">المدينة</label><input id="c"></div><div></div>' +
     '<div><label for="e">الإيميل</label><input id="e" type="email" autocomplete="email"></div><div><label for="p">كلمة المرور (6 خانات على الأقل)</label><input id="p" type="password" autocomplete="new-password"></div></div>' +
     '<div class="out" id="err"></div><button class="btn full" onclick="doSignup()">إنشاء الحساب</button>') +
-  '</div><div class="sub" style="margin-top:14px;text-align:center">بدك تدخل بحساب ثاني بنفس الوقت؟ ' + (SLOT ? '<b>(نافذة حساب ' + SLOT + ')</b> · ' : '') + '<a href="?s=2" target="_blank">حساب 2</a> · <a href="?s=3" target="_blank">حساب 3</a> · <a href="./" target="_blank">الرئيسي</a></div></div>');
+  '</div><div class="sub" style="margin-top:14px;text-align:center">بدك تدخل بحساب ثاني بنفس الوقت؟ ' + (SLOT ? '<b>(نافذة حساب ' + SLOT + ')</b> · ' : '') + '<a href="?s=2" target="_blank" rel="noopener">حساب 2</a> · <a href="?s=3" target="_blank" rel="noopener">حساب 3</a> · <a href="./" target="_blank" rel="noopener">الرئيسي</a></div></div>');
 }
 function setErr(t){ $("err").textContent = t; }
 async function doLogin(){
