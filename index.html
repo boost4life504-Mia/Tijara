@@ -337,14 +337,14 @@ function setImg(i){
   $("gm").innerHTML = '<img src="' + esc(GU[i]) + '" alt="">';
   document.querySelectorAll(".tb").forEach((b, k) => b.classList.toggle("on", k === i));
 }
-function detailCard(x, foot){
+function detailCard(x, foot, sup){
   const cat = x.categories ? x.categories.name : "", m = imgs(x); GU = m.map(i => imgUrl(i.path));
   return '<div class="card" style="margin-top:12px"><div class="sq" id="gm" style="font-size:90px">' + (GU.length ? '<img src="' + esc(GU[0]) + '" alt="' + esc(x.name) + '">' : (ICON[cat] || "📦")) + '</div>' +
   (GU.length > 1 ? '<div class="thumbs">' + GU.map((u, i) => '<button class="tb ' + (i ? "" : "on") + '" onclick="setImg(' + i + ')" aria-label="صورة ' + (i + 1) + '"><img src="' + esc(u) + '" alt=""></button>').join("") + '</div>' : '') +
   '<h1 style="margin:10px 0 2px">' + esc(x.name) + '</h1><div class="sub">' + esc(cat) + '</div>' +
-  '<div class="pr" style="font-size:15px;margin-top:10px"><span>سعر الجملة <b>' + money(x.wholesale_price) + '</b></span><span>بيع مقترح <b>' + money(x.suggested_price) + '</b></span></div>' +
+  '<div class="pr" style="font-size:15px;margin-top:10px"><span>' + (sup ? "سعر القطعة" : "سعر الجملة") + ' <b>' + money(x.wholesale_price) + '</b></span>' + (sup ? '' : '<span>بيع مقترح <b>' + money(x.suggested_price) + '</b></span>') + '</div>' +
   (x.offer_qty ? '<div class="card" style="background:var(--bg);margin:8px 0"><b>🔥 ' + offerTxt(x) + '</b><div class="sub">يعني ' + money(Math.round(whUnit(x, x.offer_qty) * 100) / 100) + ' للقطعة بدل ' + money(x.wholesale_price) + '</div></div>' : '') +
-  '<div class="mg" style="margin:6px 0">ربح التاجر ' + money(x.suggested_price - x.wholesale_price) + ' للقطعة</div><div class="sub">المتوفر: ' + x.stock + ' قطعة</div>' +
+  (sup ? '' : '<div class="mg" style="margin:6px 0">ربح التاجر ' + money(x.suggested_price - x.wholesale_price) + ' للقطعة</div>') + '<div class="sub">المتوفر: ' + x.stock + ' قطعة</div>' +
   '<h2 style="margin:16px 0 0">وصف المنتج</h2><p class="desc">' + (x.description ? esc(x.description) : "ما في وصف لهذا المنتج.") + '</p>' + foot + '</div>';
 }
 function productPage(id){
@@ -493,14 +493,14 @@ function supProducts(){
     '<div class="card" style="margin:0 0 12px;background:var(--bg)"><b>✨ تعبئة تلقائية بالذكاء الاصطناعي</b><p class="sub">صوّر المنتج أو اختر صورة، وبنعبّي الاسم والتصنيف والوصف. بتراجعهم وبتعدّل قبل الإرسال.</p>' +
     '<div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="btn" id="aib" onclick="$(\'aic\').click()">📷 تصوير</button><button type="button" class="btn ghost" onclick="$(\'aig\').click()">🖼️ من المعرض</button></div>' +
     '<input id="aic" type="file" accept="image/*" capture="environment" hidden onchange="aiFill(this)"><input id="aig" type="file" accept="image/*" hidden onchange="aiFill(this)"><div class="sub" id="aist"></div></div><div class="two"><div><label for="sn">اسم المنتج</label><input id="sn"></div><div><label for="sc">التصنيف</label><select id="sc">' + SCATS.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div>' +
-    '</div>' + '<div class="card" style="background:var(--bg);margin:12px 0"><b>1) سعر القطعة الواحدة</b><div class="two"><div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="decimal"></div><div><label for="ss">سعر البيع المقترح (₪)</label><input id="ss" type="number" min="1" inputmode="decimal"></div></div></div>' +
+    '</div>' + '<div class="card" style="background:var(--bg);margin:12px 0"><b>1) سعر القطعة الواحدة</b><div><div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="decimal"></div></div><p class="sub">سعر البيع للتاجر والزبون بتحدده الإدارة.</p></div>' +
     '<label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" value="0">' +
     '<div class="card" style="background:var(--bg);margin:12px 0"><b>2) 🔥 سعر الكمية (اختياري)</b><p class="sub">مثال: الكمية 3 وسعر الجملة 350 ₪ (بدل 3 × سعر القطعة).</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="decimal"></div></div></div><label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
     '<label>صور المنتج (حتى ' + MAXIMG + ')</label><div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)"><div class="out" id="err"></div><button class="btn full" id="go" onclick="addProduct()">إرسال للمراجعة</button><p class="sub">أي منتج جديد بينتظر موافقة الإدارة قبل ما يظهر للتجار.</p></div>' +
     (SP.length ? SP.map(x => {
       const b = x.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : x.status === "rejected" ? '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">مرفوض</span>' : (x.stock > 0 ? '<span class="st g">معروض</span>' : '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">نفد</span>');
       const cn = x.categories ? x.categories.name : "";
-      return '<div class="card" style="margin-top:12px"><div class="row" style="justify-content:flex-start;gap:12px"><div class="sq" style="width:72px;flex:0 0 72px;font-size:32px;cursor:pointer" onclick="supProduct(' + x.id + ')">' + thumb(x, cn) + '</div><div style="flex:1"><div class="row"><b>' + esc(x.name) + '</b>' + b + '</div><div class="sub">' + esc(cn) + ' · جملة ' + money(x.wholesale_price) + ' · بيع مقترح ' + money(x.suggested_price) + '</div>' + (x.offer_qty ? '<div class="mg">🔥 ' + offerTxt(x) + '</div>' : '') + '<button class="btn ghost" style="margin-top:6px;padding:4px 12px" onclick="supEdit(' + x.id + ')">الوصف والصور (' + imgs(x).length + ')</button></div></div>' +
+      return '<div class="card" style="margin-top:12px"><div class="row" style="justify-content:flex-start;gap:12px"><div class="sq" style="width:72px;flex:0 0 72px;font-size:32px;cursor:pointer" onclick="supProduct(' + x.id + ')">' + thumb(x, cn) + '</div><div style="flex:1"><div class="row"><b>' + esc(x.name) + '</b>' + b + '</div><div class="sub">' + esc(cn) + ' · سعر القطعة ' + money(x.wholesale_price) + '</div>' + (x.offer_qty ? '<div class="mg">🔥 ' + offerTxt(x) + '</div>' : '') + '<button class="btn ghost" style="margin-top:6px;padding:4px 12px" onclick="supEdit(' + x.id + ')">الوصف والصور (' + imgs(x).length + ')</button></div></div>' +
         '<div class="row"><label class="sub" for="st' + x.id + '" style="margin:0">المخزون</label><span style="display:flex;gap:8px"><input id="st' + x.id + '" type="number" min="0" value="' + x.stock + '" style="width:90px"><button class="btn ghost" onclick="saveStock(' + x.id + ')">حفظ</button></span></div></div>';
     }).join("") : '<div class="card" style="margin-top:12px"><p class="sub">ما أضفت منتجات بعد. أضف أول منتج من النموذج فوق.</p></div>');
 }
@@ -540,10 +540,9 @@ function pickFiles(inp){
 }
 function rmPF(i){ URL.revokeObjectURL(PF[i].u); PF.splice(i, 1); renderPV(); }
 async function addProduct(){
-  const g = id => $(id).value.trim(), w = +g("sw"), s = +g("ss"), q = Math.floor(+g("sq")), files = PF.map(p => p.f);
+  const g = id => $(id).value.trim(), w = +g("sw"), q = Math.floor(+g("sq")), files = PF.map(p => p.f);
   if(!g("sn")) return setErr("اكتب اسم المنتج.");
-  if(!(w > 0) || !(s > 0)) return setErr("اكتب سعر الجملة وسعر البيع المقترح.");
-  if(s < w) return setErr("سعر البيع المقترح لازم يكون مساوي أو أكبر من سعر الجملة.");
+  if(!(w > 0)) return setErr("اكتب سعر القطعة الواحدة.");
   if(!(q >= 0)) return setErr("الكمية غير صحيحة.");
   const oq = Math.floor(+$("so_q").value) || 0, op = +$("so_p").value || 0;
   if(oq || op){
@@ -551,7 +550,7 @@ async function addProduct(){
     if(op >= oq * w) return setErr("سعر العرض لازم يكون أقل من " + oq + " × سعر الجملة العادي (" + money(oq * w) + ").");
   }
   $("go").disabled = true; $("go").textContent = "جارٍ الحفظ...";
-  const { data, error } = await sb.from("products").insert({ supplier_id: ME.id, category_id: +g("sc"), name: g("sn"), wholesale_price: w, suggested_price: s, stock: q, description: g("sd") || null, ...(oq ? { offer_qty: oq, offer_price: op } : {}), status: "pending" }).select("id").single();
+  const { data, error } = await sb.from("products").insert({ supplier_id: ME.id, category_id: +g("sc"), name: g("sn"), wholesale_price: w, suggested_price: w, stock: q, description: g("sd") || null, ...(oq ? { offer_qty: oq, offer_price: op } : {}), status: "pending" }).select("id").single();
   if(error){ $("go").disabled = false; $("go").textContent = "إرسال للمراجعة"; return setErr(error.message + NEED5(error.message)); }
   let bad = []; if(files.length) bad = await uploadImgs(data.id, files, 0);
   await supplierView();
@@ -562,12 +561,15 @@ function supProduct(id){
   const x = SP.find(p => p.id === id); if(!x) return;
   const b = x.status === "pending" ? '<span class="st">بانتظار موافقة الإدارة</span>' : x.status === "rejected" ? '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">مرفوض</span>' : '<span class="st g">معروض للتجار</span>';
   show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawSupplier()">رجوع لمنتجاتي</button></div>' +
-  detailCard(x, '<div class="row" style="margin-top:14px">' + b + '<button class="btn" onclick="supEdit(' + x.id + ')">تعديل الوصف والصور</button></div>') + '</div>');
+  detailCard(x, '<div class="row" style="margin-top:14px">' + b + '<button class="btn" onclick="supEdit(' + x.id + ')">تعديل المنتج</button></div>', true) + '</div>');
 }
 function supEdit(id){
   const x = SP.find(p => p.id === id); if(!x) return; EP = x; const m = imgs(x);
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = m.length;
   show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="supProduct(' + x.id + ')">رجوع للمنتج</button></div><h1>' + esc(x.name) + '</h1><div class="card">' +
+  '<label for="en">اسم المنتج</label><input id="en" value="' + esc(x.name) + '">' +
+  '<label for="ew">سعر القطعة الواحدة (₪)</label><input id="ew" type="number" min="1" inputmode="decimal" value="' + x.wholesale_price + '">' +
+  '<label for="eqs">الكمية المتوفرة</label><input id="eqs" type="number" min="0" value="' + x.stock + '">' +
   '<label for="ed">وصف المنتج</label><textarea id="ed" rows="7">' + esc(x.description || "") + '</textarea>' +
   '<div class="card" style="background:var(--bg);margin:12px 0"><b>🔥 سعر الكمية (اختياري)</b><p class="sub">اتركه فاضي لإلغاء العرض. سعر جملة القطعة الواحدة: ' + money(x.wholesale_price) + '</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric" value="' + (x.offer_qty || "") + '"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="decimal" value="' + (x.offer_price || "") + '"></div></div></div>' +
   '<label>الصور الحالية (' + m.length + ' من ' + MAXIMG + ')</label>' + (m.length ? '<div class="thumbs">' + m.map(i => '<div class="th"><img src="' + esc(imgUrl(i.path)) + '" alt=""><button class="btn ghost" onclick="delImg(' + i.id + ')">حذف</button></div>').join("") + '</div>' : '<p class="sub">ما في صور بعد.</p>') +
@@ -577,12 +579,16 @@ function supEdit(id){
 }
 async function saveProd(){
   const files = PF.map(p => p.f), oq = Math.floor(+$("so_q").value) || 0, op = +$("so_p").value || 0;
+  const nm = $("en").value.trim(), w = +$("ew").value, stk = Math.floor(+$("eqs").value);
+  if(!nm) return setErr("اكتب اسم المنتج.");
+  if(!(w > 0)) return setErr("اكتب سعر القطعة الواحدة.");
+  if(!(stk >= 0)) return setErr("الكمية غير صحيحة.");
   if(oq || op){
     if(oq < 2 || !(op > 0)) return setErr("للعرض اكتب عدد القطع (2 أو أكثر) وسعر الجملة لهذا العدد.");
-    if(op >= oq * Number(EP.wholesale_price)) return setErr("سعر العرض لازم يكون أقل من " + oq + " × سعر الجملة العادي (" + money(oq * Number(EP.wholesale_price)) + ").");
+    if(op >= oq * w) return setErr("سعر العرض لازم يكون أقل من " + oq + " × سعر الجملة العادي (" + money(oq * w) + ").");
   }
   $("go").disabled = true; $("go").textContent = "جارٍ الحفظ...";
-  const { error } = await sb.from("products").update({ description: $("ed").value.trim() || null, offer_qty: oq || null, offer_price: oq ? op : null }).eq("id", EP.id);
+  const { error } = await sb.from("products").update({ name: nm, wholesale_price: w, suggested_price: Math.max(Number(EP.suggested_price), w), stock: stk, description: $("ed").value.trim() || null, offer_qty: oq || null, offer_price: oq ? op : null }).eq("id", EP.id);
   if(error){ $("go").disabled = false; $("go").textContent = "حفظ"; return setErr(error.message + NEED5(error.message)); }
   const m = imgs(EP), bad = files.length ? await uploadImgs(EP.id, files, m.length ? m[m.length - 1].sort + 1 : 0) : [];
   const id = EP.id; PF.forEach(p => URL.revokeObjectURL(p.u)); PF = [];
@@ -692,17 +698,18 @@ function aProducts(){
   const ord = { pending: 0, approved: 1, rejected: 2 };
   return AD.allp.slice().sort((a, b) => ord[a.status] - ord[b.status] || b.id - a.id).map(p => {
     const b = p.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : p.status === "approved" ? '<span class="st g">موافق عليه</span>' : '<span class="st" style="' + bad + '">مرفوض</span>';
-    return '<div class="card" style="margin-top:12px"><div style="cursor:pointer" onclick="AOPEN={t:\'p\',id:' + p.id + '};drawAdmin()"><div class="row"><b>' + esc(p.name) + '</b>' + b + '</div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div><div class="row"><span>جملة <b>' + money(p.wholesale_price) + '</b> · بيع مقترح <b>' + money(p.suggested_price) + '</b> · مخزون ' + p.stock + '</span></div>' +
+    return '<div class="card" style="margin-top:12px"><div style="cursor:pointer" onclick="AOPEN={t:\'p\',id:' + p.id + '};drawAdmin()"><div class="row"><b>' + esc(p.name) + '</b>' + b + '</div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div><div class="row"><span>جملة <b>' + money(p.wholesale_price) + '</b> · ' + (Number(p.suggested_price) > Number(p.wholesale_price) ? 'بيع للزبون <b>' + money(p.suggested_price) + '</b>' : '<b class="mg">لسا ما انحدد سعر البيع</b>') + ' · مخزون ' + p.stock + '</span></div>' +
       (p.offer_qty ? '<div class="mg">🔥 ' + offerTxt(p) + '</div>' : '') +
       (p.description ? '<p class="desc sub">' + esc(p.description).slice(0, 140) + (p.description.length > 140 ? '...' : '') + '</p>' : '') + '<div class="sub" style="color:var(--pri)">اضغط لفتح الصفحة الكاملة ←</div></div>' +
-      (p.status === "pending" ? '<div class="row"><button class="btn" onclick="aReview(' + p.id + ',true)">موافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button></div>' : '') + '</div>';
+      '</div>';
   }).join("");
 }
 function aProductPage(id){
   const p = AD.allp.find(x => x.id === id); if(!p) return "";
   const b = p.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : p.status === "approved" ? '<span class="st g">موافق عليه</span>' : '<span class="st" style="color:var(--bad);border:1px solid var(--bad)">مرفوض</span>';
   return detailCard(p, '<div class="row" style="margin-top:12px"><span>المورد: <b>' + esc(p.supplier ? p.supplier.business_name : "—") + '</b></span>' + b + '</div>' +
-    (p.status === "pending" ? '<div class="row" style="margin-top:12px"><button class="btn" onclick="aReview(' + p.id + ',true)">موافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button></div>' : ''));
+    '<div class="card" style="background:var(--bg);margin:12px 0 0"><b>تسعير الإدارة</b><p class="sub">سعر المورد للقطعة: ' + money(p.wholesale_price) + (p.offer_qty ? ' · ' + offerTxt(p) : '') + '</p><label for="ap" style="margin-top:0">سعر البيع المقترح للزبون (₪)</label><input id="ap" type="number" min="' + p.wholesale_price + '" inputmode="decimal" value="' + (Number(p.suggested_price) > Number(p.wholesale_price) ? p.suggested_price : "") + '"><div class="out" id="err"></div><div class="row" style="margin-top:10px">' +
+    (p.status === "pending" ? '<button class="btn" onclick="aApprove(' + p.id + ')">حفظ السعر وموافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button>' : '<button class="btn" onclick="aSetPrice(' + p.id + ')">حفظ السعر</button>') + '</div></div>');
 }
 function aOrderPage(id){
   const o = AD.orders.find(x => x.id === id); if(!o) return "";
@@ -784,6 +791,13 @@ async function aTiers(){
   const { data, error } = await sb.rpc("recalc_tiers"); if(error) return alert(error.code === "PGRST202" ? "نفّذ ملف phase7.sql بـSupabase أولاً." : error.message);
   alert("تم تحديث المستويات. عدد الحسابات اللي تغيّر مستواها: " + data); adminView();
 }
+async function aSetPrice(id, quiet){
+  const v = +$("ap").value; if(!(v > 0)){ setErr("اكتب سعر البيع المقترح."); return false; }
+  const { error } = await sb.rpc("admin_set_price", { p_id: id, p_price: v });
+  if(error){ setErr(error.message + (/admin_set_price/.test(error.message) ? " — نفّذ ملف phase9.sql بـSupabase أولاً." : "")); return false; }
+  if(!quiet) adminView(); return true;
+}
+async function aApprove(id){ if(await aSetPrice(id, true)) aReview(id, true); }
 async function aReview(id, ok){ const { error } = await sb.rpc("review_product", { p_id: id, p_approve: ok }); if(error) return alert(error.message); adminView(); }
 
 (async function(){ const { data: { session } } = await sb.auth.getSession(); session ? enter() : authView(); })();
