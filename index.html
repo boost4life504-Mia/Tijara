@@ -65,7 +65,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 </style>
 </head>
 <body>
-<div id="app"><p id="boot" style="padding:24px;font-family:sans-serif;color:#888">نسخة 24 · جاري التحميل...</p></div><script>setTimeout(function(){var b=document.getElementById("boot");if(b)b.innerHTML="نسخة 24 · الصفحة وصلت لكن البرنامج ما اشتغل. صوّر هالشاشة وابعتها."},40000)</script>
+<div id="app"><p id="boot" style="padding:24px;font-family:sans-serif;color:#888">نسخة 25 · جاري التحميل...</p></div><script>setTimeout(function(){var b=document.getElementById("boot");if(b)b.innerHTML="نسخة 25 · الصفحة وصلت لكن البرنامج ما اشتغل. صوّر هالشاشة وابعتها."},40000)</script>
 <script>
 (function(){
   function box(m){ try{ var d = document.getElementById("errbox"); if(!d){ d = document.createElement("div"); d.id = "errbox"; d.style.cssText = "position:fixed;inset:auto 8px 8px 8px;z-index:99999;background:#fff3f3;color:#a00;border:1px solid #a00;border-radius:10px;padding:12px;font:14px/1.5 sans-serif;direction:ltr;max-height:45vh;overflow:auto"; (document.body || document.documentElement).appendChild(d); } d.textContent = "خطأ: " + m + "  —  صوّر هالرسالة وابعتها"; }catch(e){} }
@@ -78,8 +78,16 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 (function(){
   var urls=["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js","https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js","https://cdnjs.cloudflare.com/ajax/libs/supabase-js/2.49.4/umd/supabase.min.js","https://fastly.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js","https://esm.sh/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"];
   var n=0;
-  function say(t){var b=document.getElementById("boot");if(b)b.innerHTML="نسخة 24 · "+t;}
-  function start(){var m=document.getElementById("main-src").textContent;var s=document.createElement("script");s.textContent=m;document.body.appendChild(s);}
+  function say(t){var b=document.getElementById("boot");if(b)b.innerHTML="نسخة 25 · "+t;}
+  function diag(m,err){
+    var L=m.split("\n"),lo=1,hi=L.length,bad=function(k){try{new Function(L.slice(0,k).join("\n"));return false;}catch(e){return /Invalid or unexpected/.test(e.message);}};
+    var out="نسخة 25 · "+err.message+"\nطول="+m.length+" سطور="+L.length;
+    if(bad(hi)){while(lo<hi){var mid=(lo+hi)>>1;if(bad(mid))hi=mid;else lo=mid+1;}
+      var t=L[lo-1]||"",codes=[];for(var i=0;i<t.length;i++){var c=t.charCodeAt(i);if(c>127&&!(c>=1536&&c<=1791))codes.push(i+":"+c.toString(16));}
+      out+="\nالسطر "+lo+": "+t.slice(0,160)+"\nرموز غريبة: "+codes.slice(0,15).join(" ");}
+    var b=document.getElementById("boot");if(b){b.style.whiteSpace="pre-wrap";b.style.direction="ltr";b.style.fontSize="13px";b.textContent=out;}
+  }
+  function start(){var m=document.getElementById("main-src").textContent;var s=document.createElement("script");s.textContent=m;try{document.body.appendChild(s);}catch(e){diag(m,e);}}
   function next(){
     if(window.supabase&&window.supabase.createClient) return start();
     if(n>=urls.length){say("تعذّر تحميل مكتبة الاتصال من كل المصادر. جرّب شبكة ثانية (واي فاي أو بيانات) أو أوقف أي VPN/حظر، وبعدها أعد تحميل الصفحة.");return;}
@@ -906,6 +914,4 @@ async function aSaveCat(id){
 }
 function aShipTab(){
   const sh = AD.orders.filter(o => o.status === "shipping"), dl = AD.orders.filter(o => o.status === "delivered").slice(0, 8);
-  const card = o => { const m = o.merchant ? (o.merchant.business_name || o.merchant.full_name) : "—"; return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + o.id + ' · ' + esc(o.city) + '</b><span class="st g">🚚 مع شركة التوصيل</span></div><div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "") + ' × ' + i.qty).join("، ") + ' · ' + esc(m) + '</div><div class="sub">الزبون: ' + esc(o.customer_name) + ' · ' + esc(o.customer_phone) + '</div>' + shipBox(o) +
-    '<div class="card" style="background:var(--bg);margin:10px 0 0"><b>تحديث تفاصيل التوصيل</b>' + shipFields(o) + '<div class="out" id="err' + o.id + '"></div><button class="btn full" style="margin-top:8px" onclick="aSaveShip(' + o.id + ')">حفظ التفاصيل</button></div>' + waButtons(o) + '<button class="btn full" style="margin-top:8px" onclick="aDeliver(' + o.id + ')">تم التسليم للزبون</button></div>'; };
-  return '<h2 style="margin:14px 0 0">قيد التوصيل (' + sh.length + ')</h2>' + (sh.length ? sh.map(card).join("") : '<div class="card" style="margin-top:8px"><p cl
+  const card = o => { const m = o.merchant ? (o.merchant.business_name || o.merchant.full_name) : "—"; return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + o.id + ' · ' + esc(o.city) + '</b><span class="st g">🚚 مع شركة التوصيل</span></div><div class="sub">' + o.order_items.map(i => es
