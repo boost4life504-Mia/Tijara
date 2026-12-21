@@ -122,7 +122,12 @@ async function uploadImgs(pid, files, base){
   }
   return bad;
 }
-const TIER = {bronze:"برونزي",silver:"فضي",gold:"ذهبي"};
+const TIER = { new: "جديد", bronze: "برونزي", silver: "فضي", gold: "ذهبي", diamond: "ألماسي", elite: "النخبة" };
+const TORD = ["new", "bronze", "silver", "gold", "diamond", "elite"];
+let PROG = null;
+const THD = { bronze: 50, silver: 200, gold: 1000, diamond: 3000, elite: 5000 };
+const th = () => { const o = {}; Object.keys(THD).forEach(k => { o[k] = Number(PROG && PROG.th && PROG.th["tier_" + k] != null ? PROG.th["tier_" + k] : THD[k]); }); return o; };
+async function loadProgress(){ const { data, error } = await sb.rpc("my_progress"); PROG = error ? null : data; if(PROG && ME) ME.tier = PROG.tier; }
 let ME = null, SUB = null, TAB = "login", ROLE = "merchant", CAT = "الكل", PRODUCTS = [], CATS = [], NOTE = "";
 
 // ===== المناطق والقرى =====
@@ -247,7 +252,7 @@ async function choosePlan(id){
 }
 
 // ===== التاجر =====
-let MTAB = "cat", ORDERS = [], FEES = { west_bank: 20, israel: 30 }, CUR = null;
+let MTAB = "cat", ORDERS = [], FEES = { west_bank: 40, israel: 60 }, CUR = null;
 const OST = { new: "جديدة", confirmed: "مؤكدة", shipping: "قيد التوصيل", delivered: "تم التسليم", cancelled: "ملغية" };
 const OSTEP = { new: 0, confirmed: 1, shipping: 2, delivered: 3, cancelled: -1 };
 async function merchantView(){
@@ -264,6 +269,7 @@ async function merchantView(){
 }
 let RET = {}, MBAL = null, MPAY = [];
 async function loadOrders(){
+  await loadProgress();
   const [o, r, b, p] = await Promise.all([
     sb.from("orders").select("*, order_items(qty, sale_price, wholesale_price, merchant_price, prep, products(name, wholesale_price, merchant_price, offer_qty, offer_price))").order("id", { ascending: false }),
     sb.from("returns").select("*").order("id", { ascending: false }),
@@ -306,10 +312,10 @@ const itemsTotal = o => o.order_items.reduce((a, i) => a + i.sale_price * i.qty,
 const orderProfit = o => o.order_items.reduce((a, i) => a + (i.sale_price - ic(i)) * i.qty, 0);
 function drawMerchant(){
   const d = new Date(SUB.free_until), free = d > new Date() ? "الشهر المجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() : "";
-  const T = [["cat", "الكتالوج"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["shp", "🚚 التوصيل" + (ORDERS.filter(o => o.status === "shipping").length ? " (" + ORDERS.filter(o => o.status === "shipping").length + ")" : "")], ["pro", "الأرباح"]];
+  const T = [["cat", "الكتالوج"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["shp", "🚚 التوصيل" + (ORDERS.filter(o => o.status === "shipping").length ? " (" + ORDERS.filter(o => o.status === "shipping").length + ")" : "")], ["pro", "الأرباح"], ["help", "❓ كيف تشتغل"]];
   show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span> ' + (free ? '<span class="sub">' + free + '</span>' : '') + '</div>' +
   '<div class="tabs">' + T.map(t => '<button class="' + (MTAB === t[0] ? "on" : "") + '" onclick="MTAB=\'' + t[0] + '\';drawMerchant()">' + t[1] + '</button>').join("") + '</div>' +
-  (MTAB === "cat" ? catalogHTML() : MTAB === "ord" ? ordersHTML() : MTAB === "shp" ? merchantShip() : profitHTML()) + '</div>');
+  (MTAB === "cat" ? catalogHTML() : MTAB === "ord" ? ordersHTML() : MTAB === "shp" ? merchantShip() : MTAB === "help" ? helpM() : profitHTML()) + '</div>');
 }
 function selCat(i){ CAT = CATS[i]; MTAB = "cat"; drawMerchant(); }
 function filterCats(){
@@ -418,12 +424,49 @@ async function confirmOrder(id){
   if(error) return alert(error.message);
   if(await loadOrders()) drawMerchant();
 }
+function tierCard(who){
+  if(!PROG) return '';
+  const T = th(), n = PROG.pieces, cur = PROG.tier, i = TORD.indexOf(cur), nx = TORD[i + 1];
+  const lab = who === "m" ? "قطعة بعتها (مسلّمة)" : "قطعة أضفتها (متوفرة + مباعة)";
+  const bar = nx ? Math.min(100, Math.round((n - (i ? T[cur] : 0)) / (T[nx] - (i ? T[cur] : 0)) * 100)) : 100;
+  return '<div class="card" style="margin-top:12px"><div class="row"><b>مستواك: ' + TIER[cur] + '</b><span class="st g">' + n + ' ' + (who === "m" ? "قطعة" : "قطعة") + '</span></div><div class="sub">' + lab + '. المستوى تراكمي وبدون مدة زمنية.</div>' +
+    '<div style="background:var(--ln);border-radius:8px;height:10px;margin:10px 0"><div style="background:var(--pri);height:10px;border-radius:8px;width:' + bar + '%"></div></div>' +
+    (nx ? '<div class="sub">باقي ' + (T[nx] - n) + ' قطعة للوصول لمستوى ' + TIER[nx] + '</div>' : '<div class="sub">وصلت لأعلى مستوى 🎉</div>') +
+    TORD.slice(1).map(k => '<div class="row"><span ' + (k === cur ? 'style="font-weight:700;color:var(--pri)"' : 'class="sub"') + '>' + TIER[k] + (k === "elite" ? " (" + T[k] + "+)" : " (من " + T[k] + ")") + '</span><span>' + (n >= T[k] ? "✅" : "") + '</span></div>').join("") + '</div>';
+}
+function archiveM(){
+  const L = ORDERS.filter(o => o.status === "delivered").sort((a, b) => b.id - a.id);
+  return '<div class="card" style="margin-top:12px"><b>أرشيف المبيعات (' + L.length + ')</b>' + (L.length ? L.map(o => '<div class="row" style="border-top:1px solid var(--ln);padding-top:8px;margin-top:8px"><span>#' + o.id + ' · ' + o.order_items.map(i => esc(i.products ? i.products.name : "") + ' × ' + i.qty).join("، ") + '<div class="sub">' + (o.delivered_at ? new Date(o.delivered_at).toLocaleDateString("en-GB") : new Date(o.created_at).toLocaleDateString("en-GB")) + (o.cod_received ? " · تمت التسوية" : " · بانتظار التسوية") + '</div></span><b class="mg">' + money(orderProfit(o)) + '</b></div>').join("") : '<p class="sub">ما في مبيعات مسلّمة بعد.</p>') + '</div>';
+}
+function archiveS(){
+  const g = {}; SO.filter(r => r.status === "delivered").forEach(r => { (g[r.order_id] = g[r.order_id] || []).push(r); });
+  const ids = Object.keys(g).sort((a, b) => b - a);
+  return '<div class="card" style="margin-top:12px"><b>أرشيف المبيعات (' + ids.length + ')</b>' + (ids.length ? ids.map(id => { const L = g[id], v = L.reduce((a, r) => a + r.wholesale_price * r.qty, 0) * (1 - EXITP / 100); return '<div class="row" style="border-top:1px solid var(--ln);padding-top:8px;margin-top:8px"><span>#' + id + ' · ' + L.map(r => esc(r.product_name) + ' × ' + r.qty).join("، ") + '<div class="sub">' + (L[0].cod_received ? "تمت التسوية" : "بانتظار التسوية") + '</div></span><b class="mg">' + money(v) + '</b></div>'; }).join("") : '<p class="sub">ما في مبيعات مسلّمة بعد.</p>') + '</div>';
+}
+const HB = (t, b) => '<div class="card" style="margin-top:12px"><b>' + t + '</b><div class="desc" style="margin-top:6px">' + b + '</div></div>';
+function helpM(){
+  const T = th();
+  return HB("🔄 كيف تشتغل المنصة؟", "المنصة مخزن إلكتروني: البضاعة بتضل عند المورد، وإنت بتختار منتجات من الكتالوج وبتبيعها على صفحاتك أو لزبائنك، وإحنا بنتولى التجهيز والتوصيل وتحصيل المبلغ ودفع أرباحك.") +
+    HB("🛒 خطوات الطلبية", "1) اختار المنتج وسجّل طلبية بياناتها: اسم الزبون وجواله ومدينته وعنوانه.<br>2) أكّد الطلبية لما تتأكد من الزبون.<br>3) المورد بيجهّز البضاعة وبيأكد جهوزيتها.<br>4) الإدارة بتسلّمها لشركة التوصيل، وبتشوف السائق والموعد من تبويب 🚚 التوصيل.<br>5) الزبون بيدفع كاش عند الاستلام، وبعد التسوية بينضاف ربحك لرصيدك.") +
+    HB("💰 الأسعار وربحك", "كل منتج إله «سعر الجملة» (سعرك إنت) و«سعر بيع مقترح». إنت بتحدد سعر البيع للزبون بنفسك، بشرط ما يكون أقل من سعر الجملة. ربحك = سعر البيع − سعر الجملة. بعض المنتجات عليها عرض كمية (مثلاً 3 بسعر أقل)، وبينحسب تلقائياً لما تطلب الكمية.") +
+    HB("🚚 رسوم التوصيل", "الداخل " + money(FEES.israel) + " والضفة " + money(FEES.west_bank) + ". بتنضاف على الزبون وبتنحسب ضمن المبلغ اللي بيدفعه عند الاستلام.") +
+    HB("↩️ الإلغاء والإرجاع", "بتقدر تعدّل أو تلغي الطلبية قبل ما تتسلّم لشركة التوصيل. بعد التسليم، الإرجاع بيكون تبديل بس خلال المدة المسموحة. الطرف المخطئ هو اللي بيتحمل التكلفة، ولو الزبون غيّر رأيه بيدفع هو التوصيل.") +
+    HB("🏅 المستويات", "مستواك بيتحدد بعدد القطع اللي بعتها (المسلّمة)، بشكل تراكمي وبدون مدة زمنية: برونزي من " + T.bronze + "، فضي " + T.silver + "، ذهبي " + T.gold + "، ألماسي " + T.diamond + "، والنخبة " + T.elite + "+. بتشوف تقدّمك ورصيدك وأرشيف مبيعاتك دايماً من تبويب «الأرباح».");
+}
+function helpS(){
+  const T = th();
+  return HB("🔄 كيف تشتغل المنصة؟", "بضاعتك بتضل عندك، وإنت بتضيفها للمنصة بسعر الجملة. التجار بيبيعوها، وإحنا بنتولى التوصيل وتحصيل المبلغ ودفع مستحقاتك.") +
+    HB("📦 كيف تقسّم منتجاتك وكمياتها", "• الحد الأقصى <b>100 قطعة لكل منتج</b>.<br>• كل لون أو مقاس أو نوع بيكون منتج لحاله، مثلاً «عدسات بني» و«عدسات رمادي» منتجين منفصلين، وكل واحد حتى 100 قطعة.<br>• إذا عندك كمية أكبر، أضف المنتج أكثر من مرة وقسّم الكمية.<br>• لما المخزون يخلص حدّثه من «منتجاتي».<br>• حط صور واضحة ووصف كامل، تقدر تستخدم زر ✨ التعبئة التلقائية بالتصوير.") +
+    HB("💰 التسعير", "إنت بتحط فقط <b>سعر القطعة الواحدة</b> وإذا بدك <b>سعر كمية</b> (مثلاً 3 قطع بسعر أقل). الإدارة بتضيف ربح المنصة وبتحدد سعر التاجر وسعر البيع للزبون. ما في عمولة بتنخصم من سعرك، بتستلم سعرك كامل.") +
+    HB("🛒 خطوات الطلب", "1) التاجر بيأكد الطلب وبيوصلك إشعار بتبويب «الطلبات الواردة».<br>2) جهّز البضاعة واضغط <b>✅ جاهز للتسليم</b>. إذا مش متوفرة اضغط «غير متوفر» وبتنلغي الطلبية.<br>3) شركة التوصيل بتستلم منك، وبتشوف السائق والموعد بتبويب 🚚 التوصيل.<br>4) بعد التسليم والتسوية بيتسجل مستحقك برصيدك والإدارة بتدفعه لك.") +
+    HB("🏅 المستويات", "مستواك بيتحدد بعدد القطع اللي أضفتها (المتوفرة + اللي انباعت)، بشكل تراكمي وبدون مدة زمنية: برونزي من " + T.bronze + "، فضي " + T.silver + "، ذهبي " + T.gold + "، ألماسي " + T.diamond + "، والنخبة " + T.elite + "+. بتشوف تقدّمك ورصيدك وأرشيف مبيعاتك دايماً من تبويب «المستحقات».");
+}
 function profitHTML(){
   let done = 0, wait = 0, n = 0;
   ORDERS.forEach(o => { if(o.status === "cancelled") return; n++; (o.status === "delivered" ? done += orderProfit(o) : wait += orderProfit(o)); });
   return '<div class="card" style="margin-top:12px"><div class="sub">أرباح محقّقة (طلبيات مسلّمة)</div><div style="font-size:30px;font-weight:700" class="mg">' + money(done) + '</div><div class="row" style="margin-top:8px"><span class="sub">أرباح معلّقة حتى التسليم</span><b>' + money(wait) + '</b></div><div class="row"><span class="sub">عدد الطلبيات</span><b>' + n + '</b></div></div>' +
   balHTML(MBAL) + payListHTML(MPAY) +
-  '<div class="card" style="margin-top:12px"><b>مستواك: ' + (TIER[ME.tier] || ME.tier) + '</b><p class="sub">المستوى بيتحدّث كل 6 أشهر حسب مبيعاتك، وكل ما ارتفع زادت الخصومات والمزايا.</p></div>';
+  tierCard("m") + archiveM();
 }
 
 // ===== تعديل الطلبية =====
@@ -471,6 +514,7 @@ let SBAL = null, SPAY = [], STAB = "prd", SP = [], SO = [], SL = [], SCATS = [],
 const SSTAT = { new: "بانتظار تأكيد التاجر", confirmed: "جهّز البضاعة", shipping: "مع شركة التوصيل", delivered: "تم التسليم", cancelled: "ملغية" };
 const r2 = n => Math.round(n * 100) / 100;
 async function supplierView(){
+  await loadProgress();
   const [c, p, o, l, s, bl, pa] = await Promise.all([
     loadCats(true),
     sb.from("products").select("*, categories(name), product_images(id, path, sort)").eq("supplier_id", ME.id).order("id", { ascending: false }),
@@ -490,10 +534,10 @@ async function supplierView(){
 function drawSupplier(){
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = 0;
   const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
-  const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["shp", "🚚 التوصيل"], ["ear", "المستحقات"]];
+  const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["shp", "🚚 التوصيل"], ["ear", "المستحقات"], ["help", "❓ كيف تشتغل"]];
   show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">منتجاتك: ' + used + ' من ' + (lim || "غير محدود") + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span></div>' +
     '<div class="tabs">' + T.map(t => '<button class="' + (STAB === t[0] ? "on" : "") + '" onclick="STAB=\'' + t[0] + '\';drawSupplier()">' + t[1] + '</button>').join("") + '</div>' +
-    (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : STAB === "shp" ? supShip() : supEarn()) + '</div>');
+    (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : STAB === "shp" ? supShip() : STAB === "help" ? helpS() : supEarn()) + '</div>');
 }
 function supProducts(){
   return '<div class="card" style="margin-top:12px"><h2>إضافة منتج</h2>' +
@@ -501,7 +545,7 @@ function supProducts(){
     '<div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="btn" id="aib" onclick="$(\'aic\').click()">📷 تصوير</button><button type="button" class="btn ghost" onclick="$(\'aig\').click()">🖼️ من المعرض</button></div>' +
     '<input id="aic" type="file" accept="image/*" capture="environment" hidden onchange="aiFill(this)"><input id="aig" type="file" accept="image/*" hidden onchange="aiFill(this)"><div class="sub" id="aist"></div></div><div class="two"><div><label for="sn">اسم المنتج</label><input id="sn"></div><div><label for="sc">التصنيف</label><select id="sc">' + SCATS.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div>' +
     '</div>' + '<div class="card" style="background:var(--bg);margin:12px 0"><b>1) سعر القطعة الواحدة</b><div><div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="numeric" step="1"></div></div><p class="sub">سعر البيع للتاجر والزبون بتحدده الإدارة.</p></div>' +
-    '<label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" value="0">' +
+    '<label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" max="100" value="0"><div class="sub">الحد الأقصى 100 قطعة لكل منتج. قسّم الكميات الأكبر على منتجات حسب اللون أو المقاس.</div>' +
     '<div class="card" style="background:var(--bg);margin:12px 0"><b>2) 🔥 سعر الكمية (اختياري)</b><p class="sub">مثال: الكمية 3 وسعر الجملة 350 ₪ (بدل 3 × سعر القطعة).</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="numeric" step="1"></div></div></div><label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
     '<label>صور المنتج (حتى ' + MAXIMG + ')</label><div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)"><div class="out" id="err"></div><button class="btn full" id="go" onclick="addProduct()">إرسال للمراجعة</button><p class="sub">أي منتج جديد بينتظر موافقة الإدارة قبل ما يظهر للتجار.</p></div>' +
     (SP.length ? SP.map(x => {
@@ -551,6 +595,7 @@ async function addProduct(){
   if(!g("sn")) return setErr("اكتب اسم المنتج.");
   if(!(w > 0)) return setErr("اكتب سعر القطعة الواحدة.");
   if(!(q >= 0)) return setErr("الكمية غير صحيحة.");
+  if(q > 100) return setErr("الحد الأقصى 100 قطعة لكل منتج. قسّم الكمية على أكثر من منتج (حسب اللون أو المقاس).");
   const oq = Math.floor(+$("so_q").value) || 0, op = RI($("so_p").value);
   if(oq || op){
     if(oq < 2 || !(op > 0)) return setErr("للعرض اكتب عدد القطع (2 أو أكثر) وسعر الجملة لهذا العدد.");
@@ -576,7 +621,7 @@ function supEdit(id){
   show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="supProduct(' + x.id + ')">رجوع للمنتج</button></div><h1>' + esc(x.name) + '</h1><div class="card">' +
   '<label for="en">اسم المنتج</label><input id="en" value="' + esc(x.name) + '">' +
   '<label for="ew">سعر القطعة الواحدة (₪)</label><input id="ew" type="number" min="1" inputmode="numeric" step="1" value="' + x.wholesale_price + '">' +
-  '<label for="eqs">الكمية المتوفرة</label><input id="eqs" type="number" min="0" value="' + x.stock + '">' +
+  '<label for="eqs">الكمية المتوفرة</label><input id="eqs" type="number" min="0" max="100" value="' + x.stock + '">' +
   '<label for="ed">وصف المنتج</label><textarea id="ed" rows="7">' + esc(x.description || "") + '</textarea>' +
   '<div class="card" style="background:var(--bg);margin:12px 0"><b>🔥 سعر الكمية (اختياري)</b><p class="sub">اتركه فاضي لإلغاء العرض. سعر جملة القطعة الواحدة: ' + money(x.wholesale_price) + '</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric" value="' + (x.offer_qty || "") + '"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="numeric" step="1" value="' + (x.offer_price || "") + '"></div></div></div>' +
   '<label>الصور الحالية (' + m.length + ' من ' + MAXIMG + ')</label>' + (m.length ? '<div class="thumbs">' + m.map(i => '<div class="th"><img src="' + esc(imgUrl(i.path)) + '" alt=""><button class="btn ghost" onclick="delImg(' + i.id + ')">حذف</button></div>').join("") + '</div>' : '<p class="sub">ما في صور بعد.</p>') +
@@ -590,6 +635,7 @@ async function saveProd(){
   if(!nm) return setErr("اكتب اسم المنتج.");
   if(!(w > 0)) return setErr("اكتب سعر القطعة الواحدة.");
   if(!(stk >= 0)) return setErr("الكمية غير صحيحة.");
+  if(stk > 100) return setErr("الحد الأقصى 100 قطعة لكل منتج.");
   if(oq || op){
     if(oq < 2 || !(op > 0)) return setErr("للعرض اكتب عدد القطع (2 أو أكثر) وسعر الجملة لهذا العدد.");
     if(op >= oq * w) return setErr("سعر العرض لازم يكون أقل من " + oq + " × سعر الجملة العادي (" + money(oq * w) + ").");
@@ -612,6 +658,7 @@ async function delImg(iid){
 async function saveStock(id){
   const q = Math.floor(+$("st" + id).value);
   if(!(q >= 0)) return alert("الكمية غير صحيحة.");
+  if(q > 100) return alert("الحد الأقصى 100 قطعة لكل منتج.");
   const { error } = await sb.from("products").update({ stock: q }).eq("id", id);
   if(error) return alert(error.message);
   supplierView();
@@ -670,7 +717,7 @@ function supEarn(){
   const pend = SO.filter(r => r.status !== "cancelled" && !r.cod_received).reduce((a, r) => a + r.wholesale_price * r.qty * (1 - EXITP / 100), 0);
   const done = SL.reduce((a, x) => a + Number(x.amount), 0);
   return (SBAL ? balHTML(SBAL) : '<div class="card" style="margin-top:12px"><div class="sub">مستحقات محقّقة (بعد استلام المبلغ من شركة التوصيل)</div><div style="font-size:30px;font-weight:700" class="mg">' + money(r2(done)) + '</div></div>') +
-    '<div class="card" style="margin-top:12px"><div class="row"><span class="sub">مستحقات قيد التنفيذ</span><b>' + money(r2(pend)) + '</b></div></div>' + payListHTML(SPAY);
+    '<div class="card" style="margin-top:12px"><div class="row"><span class="sub">مستحقات قيد التنفيذ</span><b>' + money(r2(pend)) + '</b></div></div>' + payListHTML(SPAY) + tierCard("s") + archiveS();
 }
 
 // ===== الإدارة =====
@@ -833,8 +880,8 @@ function aAccounts(){
     h += '<div class="card" style="margin-top:12px"><b>آخر الدفعات</b>' + (AD.pays.length ? AD.pays.map(x => '<div class="row"><span>' + new Date(x.paid_at).toLocaleDateString("en-GB") + ' · ' + esc(x.party_type === "courier" ? cn(x.courier_id) : nm(x.user_id)) + (x.method ? ' · ' + esc(x.method) : '') + '</span><b>' + money(Number(x.amount)) + '</b></div>').join("") : '<p class="sub">ما في دفعات مسجّلة.</p>') + '</div>';
   }
   const cnt = t => AD.profiles.filter(p => p.tier === t && (p.role === "merchant" || p.role === "supplier")).length;
-  h += '<div class="card" style="margin-top:12px"><b>المستويات</b><div class="row"><span>برونزي</span><b>' + cnt("bronze") + '</b></div><div class="row"><span>فضي (مبيعات 6 أشهر من ' + money(AD.set.tier_silver || 0) + ')</span><b>' + cnt("silver") + '</b></div><div class="row"><span>ذهبي (من ' + money(AD.set.tier_gold || 0) + ')</span><b>' + cnt("gold") + '</b></div>' +
-    '<button class="btn full" style="margin-top:10px" onclick="aTiers()">تحديث المستويات الآن</button><p class="sub">بتتحسب من مبيعات آخر 6 أشهر. المزايا والخصومات لكل مستوى بنحددها لاحقاً.</p></div>';
+  h += '<div class="card" style="margin-top:12px"><b>المستويات (بعدد القطع، تراكمي)</b>' + [["new", "جديد (أقل من " + (AD.set.tier_bronze || 50) + ")"], ["bronze", "برونزي (من " + (AD.set.tier_bronze || 50) + ")"], ["silver", "فضي (من " + (AD.set.tier_silver || 200) + ")"], ["gold", "ذهبي (من " + (AD.set.tier_gold || 1000) + ")"], ["diamond", "ألماسي (من " + (AD.set.tier_diamond || 3000) + ")"], ["elite", "النخبة (من " + (AD.set.tier_elite || 5000) + ")"]].map(x => '<div class="row"><span>' + x[1] + '</span><b>' + cnt(x[0]) + '</b></div>').join("") +
+    '<button class="btn full" style="margin-top:10px" onclick="aTiers()">تحديث المستويات الآن</button><p class="sub">التاجر: قطع مسلّمة. المورد: مخزون مضاف (متوفر + مباع). بتتحدث تلقائياً لما يفتحوا حساباتهم، والزر بيحدّث الكل.</p></div>';
   return h;
 }
 async function aPay(party, user, courier, key){
