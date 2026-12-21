@@ -112,7 +112,9 @@ async function loadCats(withId){
   return r;
 }
 function hdr(){
-  return '<header><div class="hd"><b>المخزن التجاري</b><span><span class="sub">' + esc(ME.business_name || ME.full_name) + '</span> <button class="btn ghost" style="padding:5px 12px" onclick="logout()">خروج</button></span></div></header>';
+  const role = ME.role === "admin" ? "👑 الإدارة" : ME.role === "merchant" ? "🛒 تاجر" : "📦 مورد";
+  const nm = ME.business_name || ME.full_name || ME.email || "";
+  return '<header><div class="hd"><div style="min-width:0"><b>المخزن التجاري</b><div class="sub" style="margin:0;overflow-wrap:anywhere"><b style="color:var(--pri)">' + role + '</b>' + (nm ? " · " + esc(nm) : "") + '</div></div><button class="btn ghost" style="padding:5px 14px" onclick="logout()">خروج</button></div></header>';
 }
 function fail(msg){ show('<div class="wrap narrow"><h1>صار خطأ</h1><div class="card"><div class="out">' + esc(msg) + '</div><button class="btn full" onclick="logout()">العودة لتسجيل الدخول</button></div></div>'); }
 async function logout(){ await sb.auth.signOut({ scope: "local" }); ME = null; SUB = null; TAB = "login"; authView(); }
@@ -160,7 +162,7 @@ async function enter(){
   if(!user) return authView();
   const { data: p, error } = await sb.from("profiles").select("*").eq("id", user.id).single();
   if(error || !p) return fail("تعذر تحميل حسابك. " + (error ? error.message : ""));
-  ME = p;
+  ME = p; ME.email = user.email;
   if(p.role === "admin") return adminView();
   const { data: s } = await sb.from("subscriptions").select("*, plans(*)").eq("user_id", p.id).eq("status", "active").order("created_at", { ascending: false }).limit(1);
   SUB = s && s[0];
@@ -196,6 +198,7 @@ async function merchantView(){
   CATS = ["الكل"].concat((c.data || []).map(x => x.name)); PRODUCTS = p.data || [];
   (s.data || []).forEach(r => { FEES[r.key.replace("delivery_fee_", "")] = Number(r.value); });
   if(!(await loadOrders())) return;
+  loadCart();
   drawMerchant();
 }
 let RET = {}, MBAL = null, MPAY = [];
@@ -243,10 +246,10 @@ const itemsTotal = o => o.order_items.reduce((a, i) => a + i.sale_price * i.qty,
 const orderProfit = o => o.order_items.reduce((a, i) => a + (i.sale_price - ic(i)) * i.qty, 0);
 function drawMerchant(){
   const d = new Date(SUB.free_until), free = d > new Date() ? "الشهر المجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() : "";
-  const T = [["cat", "الكتالوج"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["shp", "🚚 التوصيل" + (ORDERS.filter(o => o.status === "shipping").length ? " (" + ORDERS.filter(o => o.status === "shipping").length + ")" : "")], ["pro", "الأرباح"], ["help", "❓ كيف تشتغل"]];
+  const T = [["cat", "الكتالوج"], ["cart", "🛒 السلة (" + CART.length + ")"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["shp", "🚚 التوصيل" + (ORDERS.filter(o => o.status === "shipping").length ? " (" + ORDERS.filter(o => o.status === "shipping").length + ")" : "")], ["pro", "الأرباح"], ["help", "❓ كيف تشتغل"]];
   show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span> ' + (free ? '<span class="sub">' + free + '</span>' : '') + '</div>' +
   '<div class="tabs">' + T.map(t => '<button class="' + (MTAB === t[0] ? "on" : "") + '" onclick="MTAB=\'' + t[0] + '\';drawMerchant()">' + t[1] + '</button>').join("") + '</div>' +
-  (MTAB === "cat" ? catalogHTML() : MTAB === "ord" ? ordersHTML() : MTAB === "shp" ? merchantShip() : MTAB === "help" ? helpM() : profitHTML()) + '</div>');
+  (MTAB === "cat" ? catalogHTML() : MTAB === "cart" ? cartHTML() : MTAB === "ord" ? ordersHTML() : MTAB === "shp" ? merchantShip() : MTAB === "help" ? helpM() : profitHTML()) + '</div>');
 }
 function selCat(i){ CAT = CATS[i]; MTAB = "cat"; drawMerchant(); }
 function filterCats(){
@@ -271,7 +274,7 @@ function catalogHTML(){
     '<div class="pr"><span>جملة <b>' + money(mp(x)) + '</b></span><span>بيع <b>' + money(x.suggested_price) + '</b></span></div>' +
     (x.offer_qty ? '<div class="st g" style="align-self:flex-start;margin-top:4px">🔥 ' + offerTxt(x, true) + '</div>' : '') +
     '<div class="mg">ربحك ' + money(x.suggested_price - mp(x)) + '</div>' +
-    (x.stock > 0 ? '<button class="btn full" onclick="event.stopPropagation();orderForm(' + x.id + ')">طلبية جديدة</button>' : '<div class="out" style="margin-top:auto">نفد من المخزون</div>') + '</div>';
+    (x.stock > 0 ? '<button class="btn full" onclick="event.stopPropagation();addCart(' + x.id + ')">🛒 أضف للسلة</button>' : '<div class="out" style="margin-top:auto">نفد من المخزون</div>') + '</div>';
   }).join("") + '</div>' : '<div class="card"><p class="sub">ما في منتجات معروضة بعد.</p></div>');
 }
 let GU = [];
@@ -292,7 +295,7 @@ function detailCard(x, foot, sup){
 function productPage(id){
   const x = PRODUCTS.find(p => p.id === id); if(!x) return;
   show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawMerchant()">رجوع للكتالوج</button></div>' +
-  detailCard(x, x.stock > 0 ? '<button class="btn full" style="margin-top:14px" onclick="orderForm(' + x.id + ')">طلبية جديدة</button>' : '<div class="out">نفد من المخزون</div>') + '</div>');
+  detailCard(x, x.stock > 0 ? '<button class="btn full" style="margin-top:14px" onclick="addCart(' + x.id + ')">🛒 أضف للسلة</button><button class="btn ghost full" style="margin-top:8px" onclick="orderForm(' + x.id + ')">طلبية مباشرة بدون سلة</button>' : '<div class="out">نفد من المخزون</div>') + '</div>');
 }
 function orderForm(id){
   CUR = PRODUCTS.find(x => x.id === id); if(!CUR) return;
@@ -302,7 +305,7 @@ function orderForm(id){
   '<label for="cad">العنوان بالتفصيل</label><input id="cad">' +
   '<div class="two"><div><label for="cq">الكمية (المتوفر ' + CUR.stock + ')</label><input id="cq" type="number" min="1" max="' + CUR.stock + '" value="1" oninput="upd()"></div><div><label for="cs">سعر بيع القطعة الواحدة (₪)</label><input id="cs" type="number" min="' + CUR.wholesale_price + '" value="' + CUR.suggested_price + '" oninput="upd()"></div></div>' +
   '<div class="card" style="background:var(--bg);margin:12px 0 0"><label for="ct" style="margin-top:0">أو: سعر البيع للكمية كلها (₪)</label><input id="ct" type="number" inputmode="numeric" step="1" placeholder="مثلاً 3 قطع بـ 700" oninput="fromTot(\'cq\',\'cs\',\'ct\',upd)" onblur="upd()"><div class="sub">اكتب سعر الكمية كلها وبنحسب سعر القطعة بأرقام صحيحة (بيتقرّب لأقرب شيكل لكل قطعة).</div></div>' +
-  '<div class="card" style="margin:12px 0 0;background:var(--bg)" id="sum"></div><div class="out" id="err"></div><button class="btn full" id="go" onclick="submitOrder()">إضافة الطلبية</button></div></div>');
+  '<div class="card" style="margin:12px 0 0;background:var(--bg)" id="sum"></div><div class="out" id="err"></div><button class="btn full" id="go" onclick="submitOrder()">إضافة الطلبية</button><button class="btn ghost full" style="margin-top:8px" onclick="addFromForm()">🛒 أضف للسلة بدل التأكيد</button></div></div>');
   upd();
 }
 function fromTot(qi, pi, ti, cb){

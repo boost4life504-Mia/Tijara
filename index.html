@@ -9,6 +9,9 @@
 :root{--bg:#f1f4f0;--sf:#fff;--ink:#16262b;--mut:#5d6f73;--ln:#dde5df;--pri:#0e5c4d;--onp:#fff;--acc:#c98a0a;--accbg:#fbf0d4;--ok:#1b7a43;--okbg:#dff2e4;--bad:#a8321f;--f:"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1a1d;--sf:#18272b;--ink:#e8efec;--mut:#9bb0b3;--ln:#27393d;--pri:#4cc2a5;--onp:#06201a;--acc:#e8b44a;--accbg:#3a2f12;--ok:#6fd18f;--okbg:#17341f;--bad:#ff8b78}}
 *{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:hidden}
+.card,.row>*,.two>*,.hd>*{min-width:0}
+.card{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.6 var(--f);padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 .wrap{max-width:1000px;margin:0 auto;padding:0 16px 40px}
 .narrow{max-width:520px;margin:0 auto}
@@ -25,9 +28,9 @@ input,select,textarea{font:inherit;padding:10px;border:1px solid var(--ln);borde
 .btn.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri)}
 .btn.full{width:100%;margin-top:14px}
 .btn:disabled{opacity:.5}
-.tabs{display:flex;gap:6px;margin:16px 0 4px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 4px}
 .tabs button,.chip,.role{font:inherit;cursor:pointer;border:1px solid var(--ln);background:var(--sf);color:var(--ink);border-radius:99px;padding:6px 16px}
-.tabs button{flex:1;border-radius:8px;padding:9px}
+.tabs button{flex:1 1 28%;min-width:0;border-radius:8px;padding:9px 6px}
 .on{background:var(--pri)!important;color:var(--onp)!important;border-color:var(--pri)!important}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 12px}
 .out{color:var(--bad);font-size:13px;font-weight:500;margin-top:10px}
@@ -77,7 +80,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <script>
 (function(){
   var urls=["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js","https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js","https://cdnjs.cloudflare.com/ajax/libs/supabase-js/2.49.4/umd/supabase.min.js","https://fastly.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"];
-  var V="26",n=0;
+  var V="32",n=0;
   function say(t){var b=document.getElementById("boot");if(b)b.innerHTML="نسخة "+V+" · "+t;}
   function load(u,ms,ok,bad){var el=document.createElement("script"),done=false;
     var t=setTimeout(function(){if(done)return;done=true;el.remove();bad();},ms);
@@ -85,13 +88,16 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     el.onerror=function(){if(done)return;done=true;clearTimeout(t);bad();};
     el.src=u;document.head.appendChild(el);}
   function files(){
+    var list=[["app1.js","__p1"],["cart.js","__pc"],["app2.js","__p2"]],k=0;
     say("تحميل ملفات البرنامج...");
-    load("app1.js?v="+V,15000,function(){
-      if(!window.__p1){say("ملف app1.js ناقص أو غير سليم. أعد رفعه على GitHub.");return;}
-      load("app2.js?v="+V,15000,function(){
-        if(!window.__p2){say("ملف app2.js ناقص أو غير سليم. أعد رفعه على GitHub.");}
-      },function(){say("ما لقيت الملف app2.js. تأكد إنك رفعته على GitHub بنفس الاسم.");});
-    },function(){say("ما لقيت الملف app1.js. تأكد إنك رفعته على GitHub بنفس الاسم.");});
+    (function go(){
+      if(k>=list.length) return;
+      var f=list[k++];
+      load(f[0]+"?v="+V,15000,function(){
+        if(!window[f[1]]){say("ملف "+f[0]+" ناقص أو غير سليم. أعد رفعه على GitHub.");return;}
+        go();
+      },function(){say("ما لقيت الملف "+f[0]+". تأكد إنك رفعته على GitHub بنفس الاسم.");});
+    })();
   }
   function next(){
     if(window.supabase&&window.supabase.createClient) return files();
