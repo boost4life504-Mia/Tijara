@@ -23,14 +23,14 @@ function drawSupplier(){
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = 0;
   const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
   const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["shp", "🚚 التوصيل"], ["ear", "المستحقات"], ["help", "❓ كيف تشتغل"]];
-  show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">منتجاتك: ' + used + ' من ' + (lim || "غير محدود") + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span></div>' +
+  show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + '</span>' + planBtn() + ' <span class="st">منتجاتك: ' + used + ' من ' + (lim || "غير محدود") + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span></div>' +
     '<div class="tabs">' + T.map(t => '<button class="' + (STAB === t[0] ? "on" : "") + '" onclick="STAB=\'' + t[0] + '\';drawSupplier()">' + t[1] + '</button>').join("") + '</div>' +
     (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : STAB === "shp" ? supShip() : STAB === "help" ? helpS() : supEarn()) + '</div>');
 }
 let ADEDIT = false;
 function addrCard(){
   const ok = !!(ME.address && ME.address.trim());
-  if(ok && !ADEDIT) return '<div class="card" style="margin-top:12px"><div class="row"><span class="sub">📍 ' + esc(ME.address) + '</span><button class="btn ghost" style="padding:6px 12px" onclick="ADEDIT=true;drawSupplier()">تعديل</button></div></div>';
+  if(ok && !ADEDIT) return '<div class="card" style="margin-top:12px"><div class="row"><span class="sub">📍 ' + esc(ME.address) + '</span><button class="btn ghost" style="padding:6px 12px" onclick="ADEDIT=true;$(\'addrw\').innerHTML=addrCard()">تعديل</button></div></div>';
   return '<div class="card" style="margin-top:12px' + (ok ? '' : ';border-color:var(--bad)') + '"><b>📍 عنوان استلام البضاعة</b><p class="sub">السائق بيستلم البضاعة منك من هالعنوان، وبينبعتله عبر واتساب. ' + (ok ? '' : '<b style="color:var(--bad)">لازم تعبّيه قبل إضافة أي منتج.</b>') + '</p>' +
     '<label for="ad" style="margin-top:0">العنوان بالتفصيل (البلد، الشارع، علامة مميزة)</label><input id="ad" value="' + esc(ME.address || "") + '" placeholder="مثلاً: أبو سنان، شارع الصداقة، بجانب ..."><div class="out" id="err2"></div><button class="btn full" style="margin-top:8px" onclick="saveAddr()">حفظ العنوان</button></div>';
 }
@@ -38,13 +38,13 @@ async function saveAddr(){
   const v = $("ad").value.trim(); if(v.length < 6) return $("err2").textContent = "اكتب العنوان بالتفصيل.";
   const { error } = await sb.from("profiles").update({ address: v }).eq("id", ME.id);
   if(error) return $("err2").textContent = error.message + (/address/.test(error.message) ? " — نفّذ ملف phase16.sql بـSupabase أولاً." : "");
-  ME.address = v; ADEDIT = false; drawSupplier();
+  ME.address = v; ADEDIT = false; $("addrw").innerHTML = addrCard(); toast("✅ انحفظ العنوان");
 }
 function supProducts(){
-  return addrCard() + '<div class="card" style="margin-top:12px"><h2>إضافة منتج</h2>' +
+  return '<div id="addrw">' + addrCard() + '</div><div class="card" style="margin-top:12px"><h2>إضافة منتج</h2>' +
     '<div class="card" style="margin:0 0 12px;background:var(--bg)"><b>✨ تعبئة تلقائية بالذكاء الاصطناعي</b><p class="sub">صوّر المنتج أو اختر صورة، وبنعبّي الاسم والتصنيف والوصف. بتراجعهم وبتعدّل قبل الإرسال.</p>' +
     '<div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="btn" id="aib" onclick="$(\'aic\').click()">📷 تصوير</button><button type="button" class="btn ghost" onclick="$(\'aig\').click()">🖼️ من المعرض</button></div>' +
-    '<input id="aic" type="file" accept="image/*" capture="environment" hidden onchange="aiFill(this)"><input id="aig" type="file" accept="image/*" hidden onchange="aiFill(this)"><div class="sub" id="aist"></div></div><div class="two"><div><label for="sn">اسم المنتج</label><input id="sn"></div><div><label for="sc">التصنيف</label><select id="sc">' + SCATS.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div>' +
+    '<input id="aic" type="file" accept="image/*" capture="environment" hidden onchange="aiFill(this)"><input id="aig" type="file" accept="image/*" hidden onchange="aiFill(this)"><div class="sub" id="aist"></div></div><div class="two"><div><label for="sn">اسم المنتج</label><input id="sn"></div><div><label>التصنيف</label><button type="button" class="btn ghost full" id="scb" style="text-align:right;margin-top:0" onclick="supCatPick()">اختر التصنيف ▾</button><select id="sc" hidden><option value=""></option>' + SCATS.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div>' +
     '</div>' + '<div class="card" style="background:var(--bg);margin:12px 0"><b>1) سعر القطعة الواحدة</b><div><div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="numeric" step="1"></div></div><p class="sub">سعر البيع للتاجر والزبون بتحدده الإدارة.</p></div>' +
     '<label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" max="100" value="0"><div class="sub">الحد الأقصى 100 قطعة لكل منتج. قسّم الكميات الأكبر على منتجات حسب اللون أو المقاس.</div>' +
     '<div class="card" style="background:var(--bg);margin:12px 0"><b>2) 🔥 سعر الكمية (اختياري)</b><p class="sub">مثال: الكمية 3 وسعر الجملة 350 ₪ (بدل 3 × سعر القطعة).</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="numeric" step="1"></div></div></div><label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
@@ -72,10 +72,11 @@ async function aiFill(inp){
       st.textContent = /not found|404/i.test(m) ? "ميزة الذكاء الاصطناعي لسا ما انفعّلت بالنظام (دالة hyper-service)." : "تعذر التعرّف: " + m; return;
     }
     if(data.error){ st.textContent = data.error; return; }
-    if(data.name) $("sn").value = data.name;
+    if(!data.name){ st.textContent = "ما قدرت أعرف المنتج من الصورة. جرّب صورة أوضح أو اكتب الاسم يدوياً."; return; }
+    $("sn").value = data.name;
     if(data.description) $("sd").value = data.description;
     const c = SCATS.find(x => x.name === data.category) || SCATS.find(x => data.category && (x.name.includes(data.category) || data.category.includes(x.name)));
-    if(c) $("sc").value = c.id;
+    if(c) catSet(c.id);
     st.textContent = data.confidence === "low" ? "مو متأكد من المنتج، راجع التفاصيل بدقة." : "تمت التعبئة. راجع التفاصيل وأضف الأسعار والكمية.";
   } catch(e){ st.textContent = "صار خطأ: " + (e.message || e); }
   finally { btn.disabled = false; }
@@ -95,6 +96,7 @@ async function addProduct(){
   if(!(ME.address && ME.address.trim())) return setErr("لازم تحفظ عنوان استلام البضاعة أولاً (بأول الصفحة).");
   const g = id => $(id).value.trim(), w = RI(g("sw")), q = Math.floor(+g("sq")), files = PF.map(p => p.f);
   if(!g("sn")) return setErr("اكتب اسم المنتج.");
+  if(!g("sc")) return setErr("اختر تصنيف المنتج.");
   if(!(w > 0)) return setErr("اكتب سعر القطعة الواحدة.");
   if(!(q >= 0)) return setErr("الكمية غير صحيحة.");
   if(q > 100) return setErr("الحد الأقصى 100 قطعة لكل منتج. قسّم الكمية على أكثر من منتج (حسب اللون أو المقاس).");
@@ -105,7 +107,10 @@ async function addProduct(){
   }
   $("go").disabled = true; $("go").textContent = "جارٍ الحفظ...";
   const { data, error } = await sb.from("products").insert({ supplier_id: ME.id, category_id: +g("sc"), name: g("sn"), wholesale_price: w, suggested_price: w, stock: q, description: g("sd") || null, ...(oq ? { offer_qty: oq, offer_price: op } : {}), status: "pending" }).select("id").single();
-  if(error){ $("go").disabled = false; $("go").textContent = "إرسال للمراجعة"; return setErr(error.message + NEED5(error.message)); }
+  if(error){
+    if(/حد منتجات|انتهى الشهر/.test(error.message)){ PLANNOTE = error.message; return planView(); }
+    $("go").disabled = false; $("go").textContent = "إرسال للمراجعة"; return setErr(error.message + NEED5(error.message));
+  }
   let bad = []; if(files.length) bad = await uploadImgs(data.id, files, 0);
   await supplierView();
   if(bad.length) alert("انحفظ المنتج لكن تعذر رفع بعض الصور:\n" + bad.join("\n") + "\nأضفها من زر الوصف والصور.");

@@ -166,22 +166,32 @@ async function enter(){
   if(p.role === "admin") return adminView();
   const { data: s } = await sb.from("subscriptions").select("*, plans(*)").eq("user_id", p.id).eq("status", "active").order("created_at", { ascending: false }).limit(1);
   SUB = s && s[0];
+  if(!SUB){
+    const tr = await sb.rpc("start_trial");
+    if(!tr.error){
+      const s2 = await sb.from("subscriptions").select("*, plans(*)").eq("user_id", p.id).eq("status", "active").order("created_at", { ascending: false }).limit(1);
+      SUB = s2.data && s2.data[0];
+    }
+  }
   if(!SUB) return planView();
+  if(SUB.plans.is_trial && new Date(SUB.free_until) < new Date()){ PLANNOTE = "انتهى الشهر المجاني. اختر باقة عشان تكمل."; return planView(); }
   return p.role === "merchant" ? merchantView() : supplierView();
 }
 
 // ===== اختيار الباقة =====
+let PLANNOTE = "";
+const planBtn = () => ' <button class="chip" onclick="PLANNOTE=\'\';planView()">' + (SUB.plans.is_trial ? "اختر باقة" : "تغيير الباقة") + '</button>';
 async function planView(){
-  const { data: plans, error } = await sb.from("plans").select("*").eq("role", ME.role).order("id");
-  if(error) return fail(error.message);
-  show(hdr() + '<div class="wrap"><h1>اختر باقتك</h1><div class="sub">أول شهر مجاني على أي باقة، وبتقدر تغيّرها لاحقاً.</div><div class="plans" style="margin-top:14px">' +
-    plans.map(p => '<div class="plan"><b>' + esc(p.name) + '</b><div class="p">' + money(p.price) + ' / ' + (p.period === "year" ? "سنة" : "شهر") + '</div><div class="sub">' + (p.product_limit ? "حتى " + p.product_limit + " منتج" : (ME.role === "supplier" ? "منتجات بلا حد" : "مزايا حسب الباقة")) + '</div><button class="btn full" onclick="choosePlan(' + p.id + ')">اختيار</button></div>').join("") +
+  const { data: plans, error } = await sb.from("plans").select("*").eq("role", ME.role).eq("active", true).order("price");
+  if(error) return fail(error.message + (/active/.test(error.message) ? " — نفّذ ملف phase18.sql بـSupabase أولاً." : ""));
+  show(hdr() + '<div class="wrap"><div style="margin-top:14px">' + (SUB ? '<button class="btn ghost" onclick="enter()">رجوع</button>' : '') + '</div><h1>اختر باقتك</h1><div class="sub">' + esc(PLANNOTE || (ME.role === "supplier" ? "الباقات حسب عدد المنتجات اللي بدك تعرضها." : "اشتراك شهري واحد للتاجر.")) + '</div><div class="plans" style="margin-top:14px">' +
+    plans.map(p => '<div class="plan"><b>' + esc(p.name) + '</b><div class="p">' + money(p.price) + ' / ' + (p.period === "year" ? "سنة" : "شهر") + '</div><div class="sub">' + (p.product_limit ? "حتى " + p.product_limit + " منتج" : (ME.role === "supplier" ? "منتجات بلا حد" : "كل مزايا المنصة")) + '</div><button class="btn full" onclick="choosePlan(' + p.id + ')">اختيار</button></div>').join("") +
     '</div><div class="out" id="err"></div></div>');
 }
 async function choosePlan(id){
-  const { error } = await sb.from("subscriptions").insert({ user_id: ME.id, plan_id: id });
-  if(error) return setErr(error.message);
-  enter();
+  const { error } = await sb.rpc("choose_plan", { p_plan: id });
+  if(error) return setErr(error.message + (/choose_plan/.test(error.message) ? " — نفّذ ملف phase18.sql بـSupabase أولاً." : ""));
+  PLANNOTE = ""; enter();
 }
 
 // ===== التاجر =====
@@ -247,7 +257,7 @@ const orderProfit = o => o.order_items.reduce((a, i) => a + (i.sale_price - ic(i
 function drawMerchant(){
   const d = new Date(SUB.free_until), free = d > new Date() ? "الشهر المجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() : "";
   const T = [["cat", "الكتالوج"], ["cart", "🛒 السلة (" + CART.length + ")"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["shp", "🚚 التوصيل" + (ORDERS.filter(o => o.status === "shipping").length ? " (" + ORDERS.filter(o => o.status === "shipping").length + ")" : "")], ["pro", "الأرباح"], ["help", "❓ كيف تشتغل"]];
-  show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">باقة ' + esc(SUB.plans.name) + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span> ' + (free ? '<span class="sub">' + free + '</span>' : '') + '</div>' +
+  show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + '</span>' + planBtn() + ' <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span> ' + (free ? '<span class="sub">' + free + '</span>' : '') + '</div>' +
   '<div class="tabs">' + T.map(t => '<button class="' + (MTAB === t[0] ? "on" : "") + '" onclick="MTAB=\'' + t[0] + '\';drawMerchant()">' + t[1] + '</button>').join("") + '</div>' +
   (MTAB === "cat" ? catalogHTML() : MTAB === "cart" ? cartHTML() : MTAB === "ord" ? ordersHTML() : MTAB === "shp" ? merchantShip() : MTAB === "help" ? helpM() : profitHTML()) + '</div>');
 }
@@ -258,9 +268,7 @@ function filterCats(){
 }
 function catPage(){
   const cnt = {}; PRODUCTS.forEach(x => { const n = x.categories ? x.categories.name : ""; cnt[n] = (cnt[n] || 0) + 1; });
-  show(hdr() + '<div class="wrap"><div style="margin-top:14px"><button class="btn ghost" onclick="drawMerchant()">رجوع للكتالوج</button></div><h1>كل التصنيفات</h1>' +
-  '<input id="cq" placeholder="ابحث عن تصنيف..." oninput="filterCats()" style="margin-bottom:12px">' +
-  '<div class="grid">' + CATS.map((x, i) => '<button class="card pc click ctile" data-n="' + esc(x) + '" style="align-items:center;text-align:center;font:inherit;color:inherit" onclick="selCat(' + i + ')"><div style="font-size:34px">' + (i ? (ICON[x] || "📦") : "🛍️") + '</div><b>' + esc(x) + '</b><span class="sub">' + (i ? (cnt[x] || 0) + " منتج" : PRODUCTS.length + " منتج") + '</span></button>').join("") + '</div></div>');
+  cpOpen(CATS.slice(1).map((n, i) => ({ id: i + 1, name: n, icon: ICON[n] || "📦", n: cnt[n] || 0 })).filter(x => x.n > 0), x => selCat(x.id), "اختر التصنيف");
 }
 function catalogHTML(){
   const list = PRODUCTS.filter(x => CAT === "الكل" || (x.categories && x.categories.name === CAT));

@@ -110,4 +110,51 @@ function qdUpd(pid){
   $("qdgo").textContent = "🛒 أضف " + q + " للسلة";
 }
 function qdAdd(pid){ const x = PRODUCTS.find(p => p.id === pid), q = qdQty(x); $("qd").remove(); addCart(pid, q); }
+// ===== منتقي التصنيفات بمجموعات وبحث =====
+const CATGROUPS = [
+  ["🧱","مواد بناء وورش",["مواد بناء ودهانات","سباكة وكهرباء وتمديدات","أدوات وعدّة","معدات صناعية وورش","حديقة وزراعة"]],
+  ["⚙️","معدات",["أدوات وعدّة","معدات صناعية وورش","طاقة شمسية وبطاريات","أمن وكاميرات مراقبة","مستلزمات محلات وتغليف","تخييم وشواء ورحلات"]],
+  ["💍","إكسسوارات",["إكسسوارات ومجوهرات","نظارات","حقائب","هواتف وإكسسوارات","ساعات ذكية وأجهزة قابلة للارتداء","إكسسوارات وقطع غيار سيارات"]],
+  ["👕","ملابس وأحذية",["ملابس","ملابس رجالية","ملابس نسائية","ملابس أطفال","أحذية","ملابس رياضية","ملابس داخلية ونوم","حقائب"]],
+  ["📱","إلكترونيات",["إلكترونيات","هواتف وإكسسوارات","كمبيوتر ولابتوب","كاميرات وتصوير","ألعاب فيديو","سماعات وصوتيات","ساعات ذكية وأجهزة قابلة للارتداء","أجهزة مكتبية وطابعات","طاقة شمسية وبطاريات","أمن وكاميرات مراقبة"]],
+  ["🏠","بيت ومطبخ وأثاث",["منزل","أثاث","مطبخ وأدوات الطهي","أجهزة كهربائية منزلية","إضاءة","ديكور وتحف","مفروشات وسجاد وستائر","أدوات تنظيف ومنظفات"]],
+  ["🧴","عناية وجمال وصحة",["عناية","عناية بالبشرة","عناية بالشعر","مكياج","عطور","عدسات ومستلزمات العيون","صحة ولياقة ومكملات","مستلزمات صحية"]],
+  ["🧸","أطفال وألعاب وقرطاسية",["أطفال ورضّع","ألعاب","قرطاسية ومستلزمات مدرسية","كتب","هدايا ومناسبات","حِرف ويدويات"]],
+  ["🚗","سيارات ورياضة وحيوانات",["إكسسوارات وقطع غيار سيارات","دراجات وسكوترات","رياضة ولياقة","ملابس رياضية","حيوانات أليفة"]],
+  ["🍫","مواد غذائية",["مواد غذائية","قهوة وشاي وبهارات","حلويات ومكسّرات","عطارة ومنتجات طبيعية"]]
+];
+function catGroups(items){
+  const by = {}; items.forEach(x => { by[x.name] = x; });
+  const used = new Set(), out = [];
+  CATGROUPS.forEach(g => { const li = g[2].map(n => by[n]).filter(Boolean); li.forEach(x => used.add(x.name)); if(li.length) out.push({ icon: g[0], name: g[1], items: li }); });
+  const rest = items.filter(x => !used.has(x.name)); if(rest.length) out.push({ icon: "✨", name: "أخرى", items: rest });
+  return out;
+}
+let CPK = { items: [], cb: null, g: -1 };
+function cpOpen(items, cb, title){
+  const o = $("cp"); if(o) o.remove();
+  CPK = { items: items, cb: cb, g: -1 };
+  const d = document.createElement("div"); d.id = "cp";
+  d.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-end;justify-content:center";
+  d.onclick = e => { if(e.target === d) d.remove(); };
+  d.innerHTML = '<div style="background:#fff;width:100%;max-width:560px;height:88vh;border-radius:16px 16px 0 0;padding:14px 14px 0;direction:rtl;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">' + esc(title || "اختر التصنيف") + '</b><button type="button" class="btn ghost" style="padding:4px 14px" onclick="$(\'cp\').remove()">✕</button></div>' +
+    '<input id="cpq" placeholder="🔍 ابحث عن تصنيف..." oninput="cpDraw()" style="margin:10px 0"><div id="cpl" style="overflow-y:auto;flex:1;padding-bottom:24px"></div></div>';
+  document.body.appendChild(d); cpDraw();
+}
+function cpDraw(){
+  const q = normAr($("cpq").value.trim()), el = $("cpl"), it = CPK.items;
+  const row = x => '<button type="button" class="card click" style="display:flex;width:100%;gap:12px;align-items:center;margin:0 0 8px;font:inherit;color:inherit;text-align:right" onclick="cpPick(' + x.id + ')"><span style="font-size:24px">' + (x.icon || "📦") + '</span><b style="flex:1">' + esc(x.name) + '</b>' + (x.n != null ? '<span class="sub">' + x.n + ' منتج</span>' : '') + '</button>';
+  if(q){ const r = it.filter(x => normAr(x.name).includes(q)); el.innerHTML = r.length ? r.map(row).join("") : '<p class="sub">ما لقيت تصنيف بهالاسم.</p>'; return; }
+  const gs = catGroups(it);
+  if(CPK.g < 0 || !gs[CPK.g]){ CPK.g = -1; el.innerHTML = '<div class="grid">' + gs.map((g, i) => '<button type="button" class="card pc click" style="align-items:center;text-align:center;font:inherit;color:inherit" onclick="CPK.g=' + i + ';cpDraw()"><div style="font-size:34px">' + g.icon + '</div><b>' + esc(g.name) + '</b><span class="sub">' + g.items.length + ' تصنيف</span></button>').join("") + '</div>'; return; }
+  const g = gs[CPK.g];
+  el.innerHTML = '<button type="button" class="btn ghost" style="margin-bottom:10px" onclick="CPK.g=-1;cpDraw()">‹ كل المجموعات</button><h2 style="margin:0 0 10px">' + g.icon + ' ' + esc(g.name) + '</h2>' + g.items.map(row).join("");
+}
+function cpPick(id){ const x = CPK.items.find(i => i.id === id); $("cp").remove(); if(x) CPK.cb(x); }
+function supCatPick(){ cpOpen(SCATS.map(c => ({ id: c.id, name: c.name, icon: c.icon })), x => catSet(x.id), "اختر تصنيف المنتج"); }
+function catSet(id){
+  const s = $("sc"); if(!s) return; s.value = String(id);
+  const c = SCATS.find(x => x.id === +id), b = $("scb");
+  if(b) b.textContent = c ? ((c.icon || "") + " " + c.name + "  ▾") : "اختر التصنيف ▾";
+}
 window.__pc = 1;
