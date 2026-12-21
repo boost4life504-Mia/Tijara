@@ -75,7 +75,8 @@ const SUPABASE_KEY = "sb_publishable_VY2Fxj8-qKfEuMex_AWgWA_Mvy7jI78";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const money = n => Number(n).toLocaleString("en-US") + " ₪";
+const money = n => Math.round(Number(n)).toLocaleString("en-US") + " ₪";
+const RI = v => Math.round(Number(v) || 0);
 const ICON = {"إلكترونيات":"🔌","منزل":"🏠","ملابس":"👕","عناية":"🧴"};
 const mp = x => Number(x.merchant_price != null ? x.merchant_price : x.wholesale_price);
 const mRatio = x => mp(x) / Number(x.wholesale_price);
@@ -363,21 +364,21 @@ function orderForm(id){
   '<div><label for="ca">المنطقة</label><select id="ca" onchange="upd()"><option value="west_bank">الضفة الغربية</option><option value="israel">الداخل</option></select></div><div><label for="cc">المدينة</label><input id="cc"></div></div>' +
   '<label for="cad">العنوان بالتفصيل</label><input id="cad">' +
   '<div class="two"><div><label for="cq">الكمية (المتوفر ' + CUR.stock + ')</label><input id="cq" type="number" min="1" max="' + CUR.stock + '" value="1" oninput="upd()"></div><div><label for="cs">سعر بيع القطعة الواحدة (₪)</label><input id="cs" type="number" min="' + CUR.wholesale_price + '" value="' + CUR.suggested_price + '" oninput="upd()"></div></div>' +
-  '<div class="card" style="background:var(--bg);margin:12px 0 0"><label for="ct" style="margin-top:0">أو: سعر البيع للكمية كلها (₪)</label><input id="ct" type="number" inputmode="decimal" placeholder="مثلاً 3 قطع بـ 700" oninput="fromTot(\'cq\',\'cs\',\'ct\',upd)"><div class="sub">اكتب سعر الكمية كلها وبنحسب سعر القطعة لحاله.</div></div>' +
+  '<div class="card" style="background:var(--bg);margin:12px 0 0"><label for="ct" style="margin-top:0">أو: سعر البيع للكمية كلها (₪)</label><input id="ct" type="number" inputmode="numeric" step="1" placeholder="مثلاً 3 قطع بـ 700" oninput="fromTot(\'cq\',\'cs\',\'ct\',upd)" onblur="upd()"><div class="sub">اكتب سعر الكمية كلها وبنحسب سعر القطعة بأرقام صحيحة (بيتقرّب لأقرب شيكل لكل قطعة).</div></div>' +
   '<div class="card" style="margin:12px 0 0;background:var(--bg)" id="sum"></div><div class="out" id="err"></div><button class="btn full" id="go" onclick="submitOrder()">إضافة الطلبية</button></div></div>');
   upd();
 }
 function fromTot(qi, pi, ti, cb){
   const q = Math.max(1, Math.floor(+$(qi).value) || 1), t = +$(ti).value || 0;
-  if(t > 0) $(pi).value = Math.round(t / q * 100) / 100;
+  if(t > 0) $(pi).value = Math.max(1, Math.round(t / q));
   cb();
 }
 function syncTot(qi, pi, ti){
   const t = $(ti); if(!t || document.activeElement === t) return;
   const q = Math.max(1, Math.floor(+$(qi).value) || 1), p = +$(pi).value || 0;
-  t.value = p > 0 ? Math.round(q * p * 100) / 100 : "";
+  t.value = p > 0 ? q * p : "";
 }
-function ov(){ return { qty: Math.max(1, Math.floor(+$("cq").value) || 1), price: +$("cs").value || 0, area: $("ca").value }; }
+function ov(){ return { qty: Math.max(1, Math.floor(+$("cq").value) || 1), price: RI($("cs").value), area: $("ca").value }; }
 function upd(){
   syncTot("cq", "cs", "ct");
   const v = ov(), fee = FEES[v.area] || 0, tot = v.qty * v.price, wh = whTotal(CUR, v.qty), base = v.qty * mp(CUR);
@@ -433,7 +434,7 @@ function editOrder(id, mode){
   '<div><label for="ec">المدينة</label><input id="ec" value="' + esc(EO.city) + '"></div>' +
   (full ? '<div><label for="ea">المنطقة</label><select id="ea" onchange="updE()"><option value="west_bank"' + (EO.area === "west_bank" ? " selected" : "") + '>الضفة الغربية</option><option value="israel"' + (EO.area === "israel" ? " selected" : "") + '>الداخل</option></select></div>' : '<div></div>') + '</div>' +
   '<label for="ead">العنوان بالتفصيل</label><input id="ead" value="' + esc(EO.address) + '">' +
-  (full && one ? '<div class="two"><div><label for="eq">الكمية</label><input id="eq" type="number" min="1" value="' + it.qty + '" oninput="updE()"></div><div><label for="es">سعر بيع القطعة (₪)</label><input id="es" type="number" min="0" value="' + it.sale_price + '" oninput="updE()"></div></div><div class="card" style="background:var(--bg);margin:12px 0 0"><label for="et" style="margin-top:0">أو: سعر البيع للكمية كلها (₪)</label><input id="et" type="number" inputmode="decimal" oninput="fromTot(\'eq\',\'es\',\'et\',updE)"></div>' : '') +
+  (full && one ? '<div class="two"><div><label for="eq">الكمية</label><input id="eq" type="number" min="1" value="' + it.qty + '" oninput="updE()"></div><div><label for="es">سعر بيع القطعة (₪)</label><input id="es" type="number" min="0" value="' + it.sale_price + '" oninput="updE()"></div></div><div class="card" style="background:var(--bg);margin:12px 0 0"><label for="et" style="margin-top:0">أو: سعر البيع للكمية كلها (₪)</label><input id="et" type="number" inputmode="numeric" step="1" oninput="fromTot(\'eq\',\'es\',\'et\',updE)" onblur="updE()"></div>' : '') +
   (full ? '<div class="card" style="margin:12px 0 0;background:var(--bg)" id="sum"></div>' : '<p class="sub">بعد التأكيد بتقدر تعدّل بيانات الزبون والعنوان فقط. الكمية والسعر والمنطقة بتتعدّل قبل التأكيد.</p>') +
   '<div class="out" id="err"></div><button class="btn full" id="go" onclick="saveEdit()">حفظ التعديل</button></div></div>');
   if(full) updE();
@@ -441,7 +442,7 @@ function editOrder(id, mode){
 function updE(){
   if($("et")) syncTot("eq", "es", "et");
   const it = EO.order_items[0], one = EO.order_items.length === 1, fee = FEES[$("ea").value] || 0;
-  const q = one ? Math.max(1, Math.floor(+$("eq").value) || 1) : 0, p = one ? (+$("es").value || 0) : 0;
+  const q = one ? Math.max(1, Math.floor(+$("eq").value) || 1) : 0, p = one ? RI($("es").value) : 0;
   const tot = one ? q * p : itemsTotal(EO), prof = one ? Math.round((p * q - (it.products && it.products.wholesale_price != null ? whTotal(it.products, q) : ic(it) * q)) * 100) / 100 : orderProfit(EO);
   $("sum").innerHTML = '<div class="row"><span>ثمن المنتجات</span><b>' + money(tot) + '</b></div><div class="row"><span>رسوم التوصيل</span><b>' + money(fee) + '</b></div><div class="row"><span>يدفع الزبون عند الاستلام</span><b>' + money(tot + fee) + '</b></div><div class="row"><span>ربحك</span><b class="mg">' + money(prof) + '</b></div>';
 }
@@ -452,7 +453,7 @@ async function saveEdit(){
   const a = { o_id: EO.id, p_name: g("en"), p_phone: g("ep"), p_city: g("ec"), p_address: g("ead") };
   if($("ea")) a.p_area = $("ea").value;
   if($("eq")){
-    a.p_qty = Math.floor(+$("eq").value); a.p_price = +$("es").value;
+    a.p_qty = Math.floor(+$("eq").value); a.p_price = RI($("es").value);
     if(!(a.p_qty >= 1)) return setErr("الكمية غير صحيحة.");
     const i0 = EO.order_items[0], need = i0.products && i0.products.wholesale_price != null ? whTotal(i0.products, a.p_qty) : ic(i0) * a.p_qty;
     if(a.p_price * a.p_qty < need - 0.005) return setErr("سعر البيع أقل من سعر الجملة لكميتك (" + money(Math.ceil(need / a.p_qty * 100) / 100) + " للقطعة). ارفع السعر.");
@@ -497,9 +498,9 @@ function supProducts(){
     '<div class="card" style="margin:0 0 12px;background:var(--bg)"><b>✨ تعبئة تلقائية بالذكاء الاصطناعي</b><p class="sub">صوّر المنتج أو اختر صورة، وبنعبّي الاسم والتصنيف والوصف. بتراجعهم وبتعدّل قبل الإرسال.</p>' +
     '<div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="btn" id="aib" onclick="$(\'aic\').click()">📷 تصوير</button><button type="button" class="btn ghost" onclick="$(\'aig\').click()">🖼️ من المعرض</button></div>' +
     '<input id="aic" type="file" accept="image/*" capture="environment" hidden onchange="aiFill(this)"><input id="aig" type="file" accept="image/*" hidden onchange="aiFill(this)"><div class="sub" id="aist"></div></div><div class="two"><div><label for="sn">اسم المنتج</label><input id="sn"></div><div><label for="sc">التصنيف</label><select id="sc">' + SCATS.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div>' +
-    '</div>' + '<div class="card" style="background:var(--bg);margin:12px 0"><b>1) سعر القطعة الواحدة</b><div><div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="decimal"></div></div><p class="sub">سعر البيع للتاجر والزبون بتحدده الإدارة.</p></div>' +
+    '</div>' + '<div class="card" style="background:var(--bg);margin:12px 0"><b>1) سعر القطعة الواحدة</b><div><div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="numeric" step="1"></div></div><p class="sub">سعر البيع للتاجر والزبون بتحدده الإدارة.</p></div>' +
     '<label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" value="0">' +
-    '<div class="card" style="background:var(--bg);margin:12px 0"><b>2) 🔥 سعر الكمية (اختياري)</b><p class="sub">مثال: الكمية 3 وسعر الجملة 350 ₪ (بدل 3 × سعر القطعة).</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="decimal"></div></div></div><label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
+    '<div class="card" style="background:var(--bg);margin:12px 0"><b>2) 🔥 سعر الكمية (اختياري)</b><p class="sub">مثال: الكمية 3 وسعر الجملة 350 ₪ (بدل 3 × سعر القطعة).</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="numeric" step="1"></div></div></div><label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
     '<label>صور المنتج (حتى ' + MAXIMG + ')</label><div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)"><div class="out" id="err"></div><button class="btn full" id="go" onclick="addProduct()">إرسال للمراجعة</button><p class="sub">أي منتج جديد بينتظر موافقة الإدارة قبل ما يظهر للتجار.</p></div>' +
     (SP.length ? SP.map(x => {
       const b = x.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : x.status === "rejected" ? '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">مرفوض</span>' : (x.stock > 0 ? '<span class="st g">معروض</span>' : '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">نفد</span>');
@@ -544,11 +545,11 @@ function pickFiles(inp){
 }
 function rmPF(i){ URL.revokeObjectURL(PF[i].u); PF.splice(i, 1); renderPV(); }
 async function addProduct(){
-  const g = id => $(id).value.trim(), w = +g("sw"), q = Math.floor(+g("sq")), files = PF.map(p => p.f);
+  const g = id => $(id).value.trim(), w = RI(g("sw")), q = Math.floor(+g("sq")), files = PF.map(p => p.f);
   if(!g("sn")) return setErr("اكتب اسم المنتج.");
   if(!(w > 0)) return setErr("اكتب سعر القطعة الواحدة.");
   if(!(q >= 0)) return setErr("الكمية غير صحيحة.");
-  const oq = Math.floor(+$("so_q").value) || 0, op = +$("so_p").value || 0;
+  const oq = Math.floor(+$("so_q").value) || 0, op = RI($("so_p").value);
   if(oq || op){
     if(oq < 2 || !(op > 0)) return setErr("للعرض اكتب عدد القطع (2 أو أكثر) وسعر الجملة لهذا العدد.");
     if(op >= oq * w) return setErr("سعر العرض لازم يكون أقل من " + oq + " × سعر الجملة العادي (" + money(oq * w) + ").");
@@ -572,18 +573,18 @@ function supEdit(id){
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = m.length;
   show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="supProduct(' + x.id + ')">رجوع للمنتج</button></div><h1>' + esc(x.name) + '</h1><div class="card">' +
   '<label for="en">اسم المنتج</label><input id="en" value="' + esc(x.name) + '">' +
-  '<label for="ew">سعر القطعة الواحدة (₪)</label><input id="ew" type="number" min="1" inputmode="decimal" value="' + x.wholesale_price + '">' +
+  '<label for="ew">سعر القطعة الواحدة (₪)</label><input id="ew" type="number" min="1" inputmode="numeric" step="1" value="' + x.wholesale_price + '">' +
   '<label for="eqs">الكمية المتوفرة</label><input id="eqs" type="number" min="0" value="' + x.stock + '">' +
   '<label for="ed">وصف المنتج</label><textarea id="ed" rows="7">' + esc(x.description || "") + '</textarea>' +
-  '<div class="card" style="background:var(--bg);margin:12px 0"><b>🔥 سعر الكمية (اختياري)</b><p class="sub">اتركه فاضي لإلغاء العرض. سعر جملة القطعة الواحدة: ' + money(x.wholesale_price) + '</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric" value="' + (x.offer_qty || "") + '"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="decimal" value="' + (x.offer_price || "") + '"></div></div></div>' +
+  '<div class="card" style="background:var(--bg);margin:12px 0"><b>🔥 سعر الكمية (اختياري)</b><p class="sub">اتركه فاضي لإلغاء العرض. سعر جملة القطعة الواحدة: ' + money(x.wholesale_price) + '</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric" value="' + (x.offer_qty || "") + '"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="numeric" step="1" value="' + (x.offer_price || "") + '"></div></div></div>' +
   '<label>الصور الحالية (' + m.length + ' من ' + MAXIMG + ')</label>' + (m.length ? '<div class="thumbs">' + m.map(i => '<div class="th"><img src="' + esc(imgUrl(i.path)) + '" alt=""><button class="btn ghost" onclick="delImg(' + i.id + ')">حذف</button></div>').join("") + '</div>' : '<p class="sub">ما في صور بعد.</p>') +
   '<div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)">' +
   '<div class="out" id="err"></div><button class="btn full" id="go" onclick="saveProd()">حفظ</button></div></div>');
   renderPV();
 }
 async function saveProd(){
-  const files = PF.map(p => p.f), oq = Math.floor(+$("so_q").value) || 0, op = +$("so_p").value || 0;
-  const nm = $("en").value.trim(), w = +$("ew").value, stk = Math.floor(+$("eqs").value);
+  const files = PF.map(p => p.f), oq = Math.floor(+$("so_q").value) || 0, op = RI($("so_p").value);
+  const nm = $("en").value.trim(), w = RI($("ew").value), stk = Math.floor(+$("eqs").value);
   if(!nm) return setErr("اكتب اسم المنتج.");
   if(!(w > 0)) return setErr("اكتب سعر القطعة الواحدة.");
   if(!(stk >= 0)) return setErr("الكمية غير صحيحة.");
@@ -716,8 +717,8 @@ function aProductPage(id){
     '<div class="row"><span>سعر المورد للقطعة</span><b>' + money(p.wholesale_price) + '</b></div>' + (p.offer_qty ? '<div class="row"><span>عرض المورد</span><b>' + offerTxt(p) + '</b></div>' : '') +
     '<div class="row"><span>+ ' + (AD.set.merchant_markup_pct == null ? 10 : AD.set.merchant_markup_pct) + '% ربح المنصة تلقائياً</span><b>' + money(Math.round(Number(p.wholesale_price) * (1 + (AD.set.merchant_markup_pct == null ? 10 : AD.set.merchant_markup_pct) / 100) * 100) / 100) + '</b></div>' +
     '<p class="sub">زيد عليه ربح المنصة والشحن والتوصيل إذا بدك، وهذا هو السعر النهائي للتاجر.</p>' +
-    '<label for="am" style="margin-top:0">السعر النهائي للتاجر (₪)</label><input id="am" type="number" min="' + p.wholesale_price + '" inputmode="decimal" value="' + mp(p) + '">' +
-    '<label for="ap">سعر البيع المقترح للزبون (₪)</label><input id="ap" type="number" min="' + p.wholesale_price + '" inputmode="decimal" value="' + (Number(p.suggested_price) > mp(p) ? p.suggested_price : "") + '"><div class="out" id="err"></div><div class="row" style="margin-top:10px">' +
+    '<label for="am" style="margin-top:0">السعر النهائي للتاجر (₪)</label><input id="am" type="number" min="' + p.wholesale_price + '" inputmode="numeric" step="1" value="' + mp(p) + '">' +
+    '<label for="ap">سعر البيع المقترح للزبون (₪)</label><input id="ap" type="number" min="' + p.wholesale_price + '" inputmode="numeric" step="1" value="' + (Number(p.suggested_price) > mp(p) ? p.suggested_price : "") + '"><div class="out" id="err"></div><div class="row" style="margin-top:10px">' +
     (p.status === "pending" ? '<button class="btn" onclick="aApprove(' + p.id + ')">حفظ الأسعار وموافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button>' : '<button class="btn" onclick="aSetPrice(' + p.id + ')">حفظ الأسعار</button>') + '</div></div>');
 }
 function aOrderPage(id){
@@ -752,7 +753,7 @@ function aReturns(){
       '<div class="sub">' + RSN[r.reason] + (r.note ? ' · ' + esc(r.note) : '') + '</div>' +
       (r.status === "review" ?
         '<div class="two"><div><label for="rs' + r.id + '">الطرف المخطئ</label><select id="rs' + r.id + '">' + Object.keys(RESP).map(k => '<option value="' + k + '"' + (k === def[r.reason] ? " selected" : "") + '>' + RESP[k] + '</option>').join("") + '</select></div>' +
-        '<div><label for="rc' + r.id + '">تكلفة التوصيل (₪)</label><input id="rc' + r.id + '" type="number" min="0" inputmode="decimal" value="' + (fee * 2) + '"></div></div>' +
+        '<div><label for="rc' + r.id + '">تكلفة التوصيل (₪)</label><input id="rc' + r.id + '" type="number" min="0" inputmode="numeric" step="1" value="' + (fee * 2) + '"></div></div>' +
         '<label for="rm' + r.id + '">ملاحظة (اختياري)</label><input id="rm' + r.id + '"><p class="sub">التكلفة الافتراضية = رسوم التوصيل ×2 (ذهاب المرتجع وإرسال البديل).</p>' +
         '<div class="row"><button class="btn" onclick="aDecide(' + r.id + ')">اعتماد التبديل</button><button class="btn ghost" onclick="aRejectRet(' + r.id + ')">رفض الطلب</button></div>'
       : '<div class="sub">' + (r.status === "decided" ? 'التكلفة ' + money(Number(r.cost)) + ' على: ' + RESP[r.responsible] : 'رُفض') + (r.resolution_note ? ' · ' + esc(r.resolution_note) : '') + '</div>') + '</div>';
@@ -779,7 +780,7 @@ function aAccounts(){
       return '<div class="card" style="margin-top:12px"><b>' + t + '</b>' + (L.length ? L.map((x, i) => {
         const key = party + i, due = Number(x.r_due), who = party === "courier" ? cn(x.r_courier) : nm(x.r_user);
         return '<div style="border-top:1px solid var(--ln);margin-top:10px;padding-top:10px"><div class="row"><span>' + esc(who) + '</span><b class="' + (due > 0 ? "mg" : "") + '">' + money(due) + '</b></div><div class="sub">المحقّق ' + money(Number(x.r_earned)) + ' · المدفوع ' + money(Number(x.r_paid)) + '</div>' +
-          (due > 0 ? '<div class="row" style="gap:8px"><input id="pa' + key + '" type="number" min="0" step="0.01" inputmode="decimal" value="' + due + '" style="flex:1"><select id="pm' + key + '" style="flex:1"><option>نقداً</option><option>تحويل بنكي</option></select><button class="btn" onclick="aPay(\'' + party + '\',\'' + (x.r_user || "") + '\',' + (x.r_courier || "null") + ',\'' + key + '\')">سجّل دفعة</button></div>' : '') + '</div>';
+          (due > 0 ? '<div class="row" style="gap:8px"><input id="pa' + key + '" type="number" min="0" step="0.01" inputmode="numeric" step="1" value="' + due + '" style="flex:1"><select id="pm' + key + '" style="flex:1"><option>نقداً</option><option>تحويل بنكي</option></select><button class="btn" onclick="aPay(\'' + party + '\',\'' + (x.r_user || "") + '\',' + (x.r_courier || "null") + ',\'' + key + '\')">سجّل دفعة</button></div>' : '') + '</div>';
       }).join("") : '<p class="sub">لا يوجد بعد.</p>') + '</div>';
     };
     h += grp("مستحقات الموردين", "supplier") + grp("أرباح التجار", "merchant") + grp("مستحق لشركات التوصيل", "courier");
@@ -801,7 +802,7 @@ async function aTiers(){
   alert("تم تحديث المستويات. عدد الحسابات اللي تغيّر مستواها: " + data); adminView();
 }
 async function aSetPrice(id, quiet){
-  const m = +$("am").value, v = +$("ap").value; if(!(m > 0) || !(v > 0)){ setErr("اكتب سعر التاجر وسعر البيع المقترح."); return false; }
+  const m = RI($("am").value), v = RI($("ap").value); if(!(m > 0) || !(v > 0)){ setErr("اكتب سعر التاجر وسعر البيع المقترح."); return false; }
   const { error } = await sb.rpc("admin_set_prices", { p_id: id, p_merchant: m, p_suggested: v });
   if(error){ setErr(error.message + (/admin_set_prices/.test(error.message) ? " — نفّذ ملف phase10.sql بـSupabase أولاً." : "")); return false; }
   if(!quiet) adminView(); return true;
