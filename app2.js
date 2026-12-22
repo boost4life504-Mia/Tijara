@@ -254,11 +254,11 @@ function drawAdmin(){
     (ATAB === "ov" ? aOverview() : ATAB === "ord" ? aOrders() : ATAB === "prd" ? aProducts() : ATAB === "ret" ? aReturns() : ATAB === "shp" ? aShipTab() : ATAB === "set" ? aSettings() : aAccounts()) + '</div>');
 }
 const lsum = k => AD.ledger.filter(x => x.kind === k).reduce((a, x) => a + Number(x.amount), 0);
-function kp(l, v, c){ return '<div class="card" style="margin:0"><div class="sub">' + l + '</div><div style="font-size:24px;font-weight:700" class="' + (c || "") + '">' + v + '</div></div>'; }
+function kp(l, v, c){ return '<div class="card kp"><div class="sub">' + l + '</div><div class="v ' + (c || "") + '">' + v + '</div></div>'; }
 function aOverview(){
   const O = AD.orders, n = s => O.filter(o => o.status === s).length, del = O.filter(o => o.status === "delivered");
   const sales = del.reduce((a, o) => a + itemsTotal(o), 0), wait = del.filter(o => !o.cod_received).reduce((a, o) => a + itemsTotal(o) + Number(o.delivery_fee), 0);
-  return '<div class="two" style="margin-top:14px;gap:12px">' + kp("طلبات بانتظار الشحن", n("confirmed"), n("confirmed") ? "mg" : "") + kp("طلبات قيد التوصيل", n("shipping")) + kp("مبيعات مسلّمة", money(sales)) + kp("بانتظار التحصيل من التوصيل", money(wait)) +
+  return '<div class="two" style="margin-top:14px;gap:10px;grid-template-columns:1fr 1fr">' + kp("طلبات بانتظار الشحن", n("confirmed"), n("confirmed") ? "mg" : "") + kp("طلبات قيد التوصيل", n("shipping")) + kp("مبيعات مسلّمة", money(sales)) + kp("بانتظار التحصيل من التوصيل", money(wait)) +
     kp("منتجات بانتظار الموافقة", AD.pending.length) + kp("ربح المنصة (بعد التسوية)", money(lsum("platform_exit") + lsum("platform_delivery") + lsum("platform_markup")), "mg") +
     kp("مرتجعات بانتظار البتّ", AD.rets.filter(r => r.status === "review").length, AD.rets.some(r => r.status === "review") ? "mg" : "") + kp("رصيد صندوق الضمان", money(fundBal())) + '</div>' +
     '<h2 style="margin:18px 0 0">آخر المستجدات</h2>' + (AD.pending.length ? AD.pending.slice().sort((a, b) => b.id - a.id).slice(0, 5).map(p => '<div class="card" style="margin-top:8px;cursor:pointer" onclick="AOPEN={t:\'p\',id:' + p.id + '};drawAdmin()"><div class="row"><b>منتج جديد: ' + esc(p.name) + '</b><span class="st">بانتظار الموافقة</span></div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + '</div></div>').join("") : '') +
