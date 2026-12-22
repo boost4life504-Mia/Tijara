@@ -87,7 +87,7 @@ function locSearch(v){
   return LOCL.filter(x => x.k.includes(q)).map(x => ({ n: x.n, sc: x.k.startsWith(q) ? 0 : (" " + x.k).includes(" " + q) ? 1 : 2 })).sort((a, b) => a.sc - b.sc || a.n.length - b.n.length).slice(0, 8);
 }
 function initLoc(){
-  [["c", "a"], ["cc", "ca"], ["ec", "ea"]].forEach(p => {
+  [["c", "a"], ["cc", "ca"], ["ec", "ea"], ["kc", "ka"]].forEach(p => {
     const c = $(p[0]); if(!c || c.dataset.loc) return; c.dataset.loc = "1";
     c.setAttribute("autocomplete", "off"); c.placeholder = "اكتب للبحث عن المدينة أو القرية";
     const wrap = c.parentElement; wrap.style.position = "relative";
@@ -99,7 +99,7 @@ function initLoc(){
       box.style.display = "block";
     };
     box.addEventListener("mousedown", e => e.preventDefault());
-    box.addEventListener("click", e => { const b = e.target.closest(".locitem"); if(!b) return; c.value = b.dataset.n; box.style.display = "none"; setArea(); });
+    box.addEventListener("click", e => { const b = e.target.closest(".locitem"); if(!b) return; c.value = b.dataset.n; box.style.display = "none"; c.dispatchEvent(new Event("input")); setArea(); });
     c.addEventListener("input", () => { render(); setArea(); }); c.addEventListener("focus", render);
     c.addEventListener("blur", () => setTimeout(() => { box.style.display = "none"; setArea(); }, 250));
   });
