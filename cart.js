@@ -157,4 +157,57 @@ function catSet(id){
   const c = SCATS.find(x => x.id === +id), b = $("scb");
   if(b) b.textContent = c ? ((c.icon || "") + " " + c.name + "  ▾") : "اختر التصنيف ▾";
 }
+// ===== الإشعارات (الجرس) =====
+let NOTIFS = [], NLAST = 0, NTIMER = null;
+function bellHTML(){
+  const n = NOTIFS.filter(x => !x.read).length;
+  return '<button class="btn ghost" style="padding:5px 12px;position:relative" onclick="notifOpen()">🔔' + (n ? '<span style="position:absolute;top:-7px;left:-5px;background:#d33;color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;font-weight:700">' + (n > 9 ? "9+" : n) + '</span>' : '') + '</button>';
+}
+function bellRefresh(){
+  const b = $("bellw"); if(b) b.innerHTML = bellHTML();
+  const n = NOTIFS.filter(x => !x.read).length; document.title = (n ? "(" + n + ") " : "") + "المخزن التجاري";
+  if($("nl")) notifDraw();
+}
+async function loadNotif(first){
+  if(!ME) return;
+  try{
+    const r = await sb.from("notifications").select("*").order("id", { ascending: false }).limit(40);
+    if(r.error || !r.data) return;
+    const d = r.data, top = d.length ? d[0].id : 0;
+    if(!first && top > NLAST && d.some(x => !x.read && x.id > NLAST)){ const nw = d.find(x => !x.read && x.id > NLAST); toast("🔔 " + nw.title); try{ navigator.vibrate && navigator.vibrate(180); }catch(e){} }
+    NLAST = Math.max(NLAST, top); NOTIFS = d; bellRefresh();
+  }catch(e){}
+}
+function startNotif(){
+  if(NTIMER) return;
+  NLAST = 0; loadNotif(true);
+  NTIMER = setInterval(() => { if(!document.hidden) loadNotif(); }, 25000);
+  document.addEventListener("visibilitychange", () => { if(!document.hidden) loadNotif(); });
+}
+function stopNotif(){ if(NTIMER){ clearInterval(NTIMER); NTIMER = null; } NOTIFS = []; NLAST = 0; }
+function ntime(s){ const d = new Date(s), p = x => (x < 10 ? "0" : "") + x; return d.getDate() + "/" + (d.getMonth() + 1) + " " + p(d.getHours()) + ":" + p(d.getMinutes()); }
+function notifOpen(){
+  const o = $("np"); if(o) o.remove();
+  const d = document.createElement("div"); d.id = "np";
+  d.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:flex-end;justify-content:center";
+  d.onclick = e => { if(e.target === d) d.remove(); };
+  d.innerHTML = '<div style="background:#fff;width:100%;max-width:560px;height:80vh;border-radius:16px 16px 0 0;padding:14px 14px 0;direction:rtl;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:18px">🔔 الإشعارات</b><span><button type="button" class="btn ghost" style="padding:4px 12px" onclick="notifAll()">تعليم الكل كمقروء</button> <button type="button" class="btn ghost" style="padding:4px 14px" onclick="$(\'np\').remove()">✕</button></span></div><div id="nl" style="overflow-y:auto;flex:1;padding:10px 0 24px"></div></div>';
+  document.body.appendChild(d); notifDraw(); loadNotif();
+}
+function notifDraw(){
+  const el = $("nl"); if(!el) return;
+  el.innerHTML = NOTIFS.length ? NOTIFS.map(n => '<button type="button" class="card click" style="display:block;width:100%;margin:0 0 8px;font:inherit;color:inherit;text-align:right;' + (n.read ? '' : 'border-color:var(--pri);background:var(--okbg)') + '" onclick="notifGo(' + n.id + ')"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(n.title) + '</b><span class="sub" style="white-space:nowrap">' + ntime(n.created_at) + '</span></div>' + (n.body ? '<div class="sub">' + esc(n.body) + '</div>' : '') + '</button>').join("") : '<p class="sub">ما في إشعارات بعد.</p>';
+}
+async function notifAll(){
+  NOTIFS.forEach(n => n.read = true); bellRefresh();
+  await sb.from("notifications").update({ read: true }).eq("read", false);
+}
+async function notifGo(id){
+  const n = NOTIFS.find(x => x.id === id); if(!n) return;
+  if(!n.read){ n.read = true; sb.from("notifications").update({ read: true }).eq("id", id).then(() => {}); }
+  const o = $("np"); if(o) o.remove(); bellRefresh();
+  if(ME.role === "merchant"){ MTAB = n.kind === "pay" ? "pro" : "ord"; await merchantView(); }
+  else if(ME.role === "supplier"){ STAB = n.kind === "product" ? "prd" : n.kind === "pay" ? "ear" : "ord"; await supplierView(); }
+  else if(ME.role === "admin"){ AOPEN = n.ref_id && n.kind === "order" ? { t: "o", id: n.ref_id } : n.ref_id && n.kind === "product" ? { t: "p", id: n.ref_id } : null; await adminView(); }
+}
 window.__pc = 1;

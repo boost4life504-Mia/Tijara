@@ -112,12 +112,13 @@ async function loadCats(withId){
   return r;
 }
 function hdr(){
+  startNotif();
   const role = ME.role === "admin" ? "👑 الإدارة" : ME.role === "merchant" ? "🛒 تاجر" : "📦 مورد";
   const nm = ME.business_name || ME.full_name || ME.email || "";
-  return '<header><div class="hd"><div style="min-width:0"><b>المخزن التجاري</b><div class="sub" style="margin:0;overflow-wrap:anywhere"><b style="color:var(--pri)">' + role + '</b>' + (nm ? " · " + esc(nm) : "") + '</div></div><button class="btn ghost" style="padding:5px 14px" onclick="logout()">خروج</button></div></header>';
+  return '<header><div class="hd"><div style="min-width:0"><b>المخزن التجاري</b><div class="sub" style="margin:0;overflow-wrap:anywhere"><b style="color:var(--pri)">' + role + '</b>' + (nm ? " · " + esc(nm) : "") + '</div></div><div style="display:flex;gap:6px;align-items:center"><span id="bellw">' + bellHTML() + '</span><button class="btn ghost" style="padding:5px 14px" onclick="logout()">خروج</button></div></div></header>';
 }
 function fail(msg){ show('<div class="wrap narrow"><h1>صار خطأ</h1><div class="card"><div class="out">' + esc(msg) + '</div><button class="btn full" onclick="logout()">العودة لتسجيل الدخول</button></div></div>'); }
-async function logout(){ await sb.auth.signOut({ scope: "local" }); ME = null; SUB = null; TAB = "login"; authView(); }
+async function logout(){ stopNotif(); await sb.auth.signOut({ scope: "local" }); ME = null; SUB = null; TAB = "login"; authView(); }
 
 // ===== الدخول والتسجيل =====
 function authView(){
@@ -257,7 +258,7 @@ const orderProfit = o => o.order_items.reduce((a, i) => a + (i.sale_price - ic(i
 function drawMerchant(){
   const d = new Date(SUB.free_until), free = d > new Date() ? "الشهر المجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() : "";
   const T = [["cat", "الكتالوج"], ["cart", "🛒 السلة (" + CART.length + ")"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["shp", "🚚 التوصيل" + (ORDERS.filter(o => o.status === "shipping").length ? " (" + ORDERS.filter(o => o.status === "shipping").length + ")" : "")], ["pro", "الأرباح"], ["help", "❓ كيف تشتغل"]];
-  show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + '</span>' + planBtn() + ' <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span> ' + (free ? '<span class="sub">' + free + '</span>' : '') + '</div>' +
+  show(hdr() + '<div class="wrap"><div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="st g">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + '</span>' + planBtn() + ' <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span> ' + (free ? '<span class="sub">' + free + '</span>' : '') + '</div>' +
   '<div class="tabs">' + T.map(t => '<button class="' + (MTAB === t[0] ? "on" : "") + '" onclick="MTAB=\'' + t[0] + '\';drawMerchant()">' + t[1] + '</button>').join("") + '</div>' +
   (MTAB === "cat" ? catalogHTML() : MTAB === "cart" ? cartHTML() : MTAB === "ord" ? ordersHTML() : MTAB === "shp" ? merchantShip() : MTAB === "help" ? helpM() : profitHTML()) + '</div>');
 }
