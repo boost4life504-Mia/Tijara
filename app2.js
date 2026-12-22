@@ -23,7 +23,7 @@ function drawSupplier(){
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = 0;
   const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
   const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["shp", "🚚 التوصيل"], ["ear", "المستحقات"], ["help", "❓ كيف تشتغل"]];
-  show(hdr() + '<div class="wrap"><div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="st g">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + '</span>' + planBtn() + ' <span class="st">منتجاتك: ' + used + ' من ' + (lim || "غير محدود") + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span></div>' +
+  show(hdr() + '<div class="wrap" style="padding-bottom:100px"><div class="sub" style="margin:12px 0 0">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + ' · منتجاتك ' + used + ' من ' + (lim || "غير محدود") + ' · مستواك: ' + (TIER[ME.tier] || ME.tier) + planBtn() + '</div>' +
     '<div class="tabs">' + T.map(t => '<button class="' + (STAB === t[0] ? "on" : "") + '" onclick="STAB=\'' + t[0] + '\';drawSupplier()">' + t[1] + '</button>').join("") + '</div>' +
     (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : STAB === "shp" ? supShip() : STAB === "help" ? helpS() : supEarn()) + '</div>');
 }
@@ -40,21 +40,54 @@ async function saveAddr(){
   if(error) return $("err2").textContent = error.message + (/address/.test(error.message) ? " — نفّذ ملف phase16.sql بـSupabase أولاً." : "");
   ME.address = v; ADEDIT = false; $("addrw").innerHTML = addrCard(); toast("✅ انحفظ العنوان");
 }
+function supCard(x){
+  const cn = x.categories ? x.categories.name : "";
+  const bd = x.status === "pending" ? '<span class="fb" style="background:var(--acc)">بانتظار الموافقة</span>' : x.status === "rejected" ? '<span class="fb" style="background:var(--bad)">مرفوض</span>' : (x.stock > 0 ? '<span class="fb" style="background:var(--ok)">معروض</span>' : '<span class="fb" style="background:var(--bad)">نفد</span>');
+  return '<div class="card pc click" onclick="supProduct(' + x.id + ')"><div class="im"><div class="sq">' + thumb(x, cn) + '</div>' + bd + '</div><h3>' + esc(x.name) + '</h3><div class="sub">' + esc(cn) + '</div>' +
+    '<div style="margin-top:4px"><span class="nw">' + money(x.wholesale_price) + '</span> <span class="sub">للقطعة</span></div><div class="sub">المخزون: ' + x.stock + '</div>' +
+    (x.offer_qty ? '<div class="of">🔥 ' + offerTxt(x) + '</div>' : '') +
+    (x.clearance && x.status === "approved" ? '<div class="of" style="color:#d6361f">🔥 ضمن عروض الحرق عند التجار<br><span class="sub">سعرك ما تغيّر</span></div>' : '') + '</div>';
+}
 function supProducts(){
-  return '<div id="addrw">' + addrCard() + '</div><div class="card" style="margin-top:12px"><h2>إضافة منتج</h2>' +
-    '<div class="card" style="margin:0 0 12px;background:var(--bg)"><b>✨ تعبئة تلقائية بالذكاء الاصطناعي</b><p class="sub">صوّر المنتج أو اختر صورة، وبنعبّي الاسم والتصنيف والوصف. بتراجعهم وبتعدّل قبل الإرسال.</p>' +
-    '<div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="btn" id="aib" onclick="$(\'aic\').click()">📷 تصوير</button><button type="button" class="btn ghost" onclick="$(\'aig\').click()">🖼️ من المعرض</button></div>' +
-    '<input id="aic" type="file" accept="image/*" capture="environment" hidden onchange="aiFill(this)"><input id="aig" type="file" accept="image/*" hidden onchange="aiFill(this)"><div class="sub" id="aist"></div></div><div class="two"><div><label for="sn">اسم المنتج</label><input id="sn"></div><div><label>التصنيف</label><button type="button" class="btn ghost full" id="scb" style="text-align:right;margin-top:0" onclick="supCatPick()">اختر التصنيف ▾</button><select id="sc" hidden><option value=""></option>' + SCATS.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div>' +
-    '</div>' + '<div class="card" style="background:var(--bg);margin:12px 0"><b>1) سعر القطعة الواحدة</b><div><div><label for="sw">سعر الجملة (₪)</label><input id="sw" type="number" min="1" inputmode="numeric" step="1"></div></div><p class="sub">سعر البيع للتاجر والزبون بتحدده الإدارة.</p></div>' +
-    '<label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" max="100" value="0"><div class="sub">الحد الأقصى 100 قطعة لكل منتج. قسّم الكميات الأكبر على منتجات حسب اللون أو المقاس.</div>' +
-    '<div class="card" style="background:var(--bg);margin:12px 0"><b>2) 🔥 سعر الكمية (اختياري)</b><p class="sub">مثال: الكمية 3 وسعر الجملة 350 ₪ (بدل 3 × سعر القطعة).</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="numeric" step="1"></div></div></div><label for="sd">وصف المنتج (المواصفات، المقاسات، طريقة الاستخدام...)</label><textarea id="sd" rows="5"></textarea>' +
-    '<label>صور المنتج (حتى ' + MAXIMG + ')</label><div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)"><div class="out" id="err"></div><button class="btn full" id="go" onclick="addProduct()">إرسال للمراجعة</button><p class="sub">أي منتج جديد بينتظر موافقة الإدارة قبل ما يظهر للتجار.</p></div>' +
-    (SP.length ? SP.map(x => {
-      const b = x.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : x.status === "rejected" ? '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">مرفوض</span>' : (x.stock > 0 ? '<span class="st g">معروض</span>' : '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">نفد</span>');
-      const cn = x.categories ? x.categories.name : "";
-      return '<div class="card" style="margin-top:12px"><div class="row" style="justify-content:flex-start;gap:12px"><div class="sq" style="width:72px;flex:0 0 72px;font-size:32px;cursor:pointer" onclick="supProduct(' + x.id + ')">' + thumb(x, cn) + '</div><div style="flex:1"><div class="row"><b>' + esc(x.name) + '</b>' + b + '</div><div class="sub">' + esc(cn) + ' · سعر القطعة ' + money(x.wholesale_price) + '</div>' + (x.offer_qty ? '<div class="mg">🔥 ' + offerTxt(x) + '</div>' : '') + '<button class="btn ghost" style="margin-top:6px;padding:4px 12px" onclick="supEdit(' + x.id + ')">الوصف والصور (' + imgs(x).length + ')</button></div></div>' +
-        '<div class="row"><label class="sub" for="st' + x.id + '" style="margin:0">المخزون</label><span style="display:flex;gap:8px"><input id="st' + x.id + '" type="number" min="0" value="' + x.stock + '" style="width:90px"><button class="btn ghost" onclick="saveStock(' + x.id + ')">حفظ</button></span></div></div>';
-    }).join("") : '<div class="card" style="margin-top:12px"><p class="sub">ما أضفت منتجات بعد. أضف أول منتج من النموذج فوق.</p></div>');
+  return '<div id="addrw">' + addrCard() + '</div>' +
+    (SP.length ? '<div class="grid" style="margin-top:12px">' + SP.map(supCard).join("") + '</div>' : '<div class="card" style="margin-top:12px;text-align:center"><p class="sub">ما أضفت منتجات بعد.</p><button class="btn" onclick="supAdd()">＋ أضف أول منتج</button></div>') +
+    '<button class="fab" onclick="supAdd()" aria-label="إضافة منتج">＋</button>';
+}
+function accGo(i, force){
+  for(let k = 1; k <= 5; k++){
+    const b = $("accb" + k), c = $("accc" + k); if(!b) continue;
+    const open = k === i && (force || b.hidden);
+    b.hidden = !open; if(c) c.textContent = open ? "▴" : "▾";
+  }
+  const t = $("accb" + i); if(t && !t.hidden && t.parentNode.scrollIntoView) setTimeout(() => t.parentNode.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+}
+function accSum(){
+  const v = id => ($(id) ? $(id).value.trim() : ""), set = (i, t) => { const e = $("accs" + i); if(e) e.textContent = t; };
+  const cs = v("sc") ? SCATS.find(c => c.id === +v("sc")) : null;
+  set(1, PF.length ? PF.length + " صور ✓" : "");
+  set(2, [v("sn"), cs ? cs.name : ""].filter(Boolean).join(" · "));
+  set(3, [v("sw") ? v("sw") + " ₪" : "", v("sq") ? "الكمية " + v("sq") : ""].filter(Boolean).join(" · "));
+  set(4, v("so_q") && v("so_p") ? v("so_q") + " بـ " + v("so_p") + " ₪" : "");
+  set(5, v("sd") ? "✓" : "");
+}
+function supAdd(){
+  if(!(ME.address && ME.address.trim())){ alert("لازم تحفظ عنوان استلام البضاعة أولاً (بأول الصفحة)."); return; }
+  const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
+  if(lim && used >= lim){ PLANNOTE = "وصلت للحد الأقصى لمنتجات باقتك (" + lim + ")."; return planView(); }
+  PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = 0;
+  const sec = (i, t, body, last) => '<div class="card" style="margin-top:10px;padding:0"><button type="button" class="acch" onclick="accGo(' + i + ')"><span class="accn">' + i + '</span><b>' + t + '</b><span class="sub accs" id="accs' + i + '"></span><span class="sub" id="accc' + i + '">▾</span></button><div class="accb" id="accb' + i + '" hidden>' + body + (last ? '' : '<button type="button" class="btn ghost full" style="margin-top:12px" onclick="accGo(' + (i + 1) + ',true)">التالي ←</button>') + '</div></div>';
+  show(hdr() + '<div class="wrap narrow" id="sadd" style="padding-bottom:110px"><div style="margin-top:14px"><button class="btn ghost" onclick="drawSupplier()">‹ رجوع لمنتجاتي</button></div><h1 style="margin:10px 0 0">منتج جديد</h1>' +
+    sec(1, "📷 الصور", '<div class="card" style="margin:0 0 12px;background:var(--bg)"><b>✨ تعبئة تلقائية بالذكاء الاصطناعي</b><p class="sub">صوّر المنتج أو اختر صورة، وبنعبّي الاسم والتصنيف والوصف. بتراجعهم وبتعدّل قبل الإرسال.</p>' +
+      '<div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="btn" id="aib" onclick="$(\'aic\').click()">📷 تصوير</button><button type="button" class="btn ghost" onclick="$(\'aig\').click()">🖼️ من المعرض</button></div>' +
+      '<input id="aic" type="file" accept="image/*" capture="environment" hidden onchange="aiFill(this)"><input id="aig" type="file" accept="image/*" hidden onchange="aiFill(this)"><div class="sub" id="aist"></div></div>' +
+      '<label>صور المنتج (حتى ' + MAXIMG + ')</label><div id="pv"></div><button type="button" class="btn ghost" id="addb" onclick="$(\'ef\').click()">+ اختيار صور</button><input id="ef" type="file" accept="image/*" multiple hidden onchange="pickFiles(this)">') +
+    sec(2, "📝 الاسم والتصنيف", '<label for="sn" style="margin-top:0">اسم المنتج</label><input id="sn"><label>التصنيف</label><button type="button" class="btn ghost full" id="scb" style="text-align:right;margin-top:0" onclick="supCatPick()">اختر التصنيف ▾</button><div id="scp" class="cpin" hidden></div><select id="sc" hidden><option value=""></option>' + SCATS.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select>') +
+    sec(3, "💰 السعر والكمية", '<label for="sw" style="margin-top:0">سعر الجملة للقطعة الواحدة (₪)</label><input id="sw" type="number" min="1" inputmode="numeric" step="1"><p class="sub">سعر البيع للتاجر والزبون بتحدده الإدارة.</p><label for="sq">الكمية المتوفرة</label><input id="sq" type="number" min="0" max="100" inputmode="numeric"><div class="sub">الحد الأقصى 100 قطعة لكل منتج. قسّم الكميات الأكبر على منتجات حسب اللون أو المقاس.</div>') +
+    sec(4, "🔥 سعر الكمية (اختياري)", '<p class="sub" style="margin-top:0">مثال: الكمية 3 وسعر الجملة 350 ₪ (بدل 3 × سعر القطعة).</p><div class="two"><div><label for="so_q">الكمية</label><input id="so_q" type="number" min="2" inputmode="numeric"></div><div><label for="so_p">سعر الجملة للكمية كلها (₪)</label><input id="so_p" type="number" min="1" inputmode="numeric" step="1"></div></div>') +
+    sec(5, "📄 الوصف (اختياري)", '<label for="sd" style="margin-top:0">المواصفات، المقاسات، طريقة الاستخدام...</label><textarea id="sd" rows="5"></textarea>', true) +
+    '<div class="out" id="err"></div><p class="sub">أي منتج جديد بينتظر موافقة الإدارة قبل ما يظهر للتجار.</p></div><div class="stk"><div><button class="btn" id="go" style="flex:1" onclick="addProduct()">إرسال للمراجعة</button></div></div>');
+  $("sadd").addEventListener("input", accSum);
+  accGo(1, true); accSum(); renderPV();
 }
 let PF = [], PFBASE = 0;
 function blobB64(b){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = () => rej(new Error("read")); r.readAsDataURL(b); }); }
@@ -78,12 +111,14 @@ async function aiFill(inp){
     const c = SCATS.find(x => x.name === data.category) || SCATS.find(x => data.category && (x.name.includes(data.category) || data.category.includes(x.name)));
     if(c) catSet(c.id);
     st.textContent = data.confidence === "low" ? "مو متأكد من المنتج، راجع التفاصيل بدقة." : "تمت التعبئة. راجع التفاصيل وأضف الأسعار والكمية.";
+    accSum(); accGo(2, true);
   } catch(e){ st.textContent = "صار خطأ: " + (e.message || e); }
   finally { btn.disabled = false; }
 }
 function renderPV(){
   const el = $("pv"); if(el) el.innerHTML = PF.length ? '<div class="sub">جاهزة للرفع (' + PF.length + ')</div><div class="thumbs">' + PF.map((p, i) => '<div class="th"><img src="' + p.u + '" alt="" onerror="this.style.visibility=\'hidden\'"><div class="sub" style="font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;width:96px">' + esc(p.f.name || "ملف") + '</div><button type="button" class="btn ghost" onclick="rmPF(' + i + ')">إزالة</button></div>').join("") + '</div>' : '';
   const b = $("addb"); if(b) b.textContent = PF.length ? "+ إضافة صور أخرى" : "+ اختيار صور";
+  if($("accs1")) accSum();
 }
 function pickFiles(inp){
   let over = false;
@@ -95,15 +130,16 @@ function rmPF(i){ URL.revokeObjectURL(PF[i].u); PF.splice(i, 1); renderPV(); }
 async function addProduct(){
   if(!(ME.address && ME.address.trim())) return setErr("لازم تحفظ عنوان استلام البضاعة أولاً (بأول الصفحة).");
   const g = id => $(id).value.trim(), w = RI(g("sw")), q = Math.floor(+g("sq")), files = PF.map(p => p.f);
-  if(!g("sn")) return setErr("اكتب اسم المنتج.");
-  if(!g("sc")) return setErr("اختر تصنيف المنتج.");
-  if(!(w > 0)) return setErr("اكتب سعر القطعة الواحدة.");
-  if(!(q >= 0)) return setErr("الكمية غير صحيحة.");
-  if(q > 100) return setErr("الحد الأقصى 100 قطعة لكل منتج. قسّم الكمية على أكثر من منتج (حسب اللون أو المقاس).");
+  const bad = (i, m) => { accGo(i, true); setErr(m); };
+  if(!g("sn")) return bad(2, "اكتب اسم المنتج.");
+  if(!g("sc")) return bad(2, "اختر تصنيف المنتج.");
+  if(!(w > 0)) return bad(3, "اكتب سعر القطعة الواحدة.");
+  if(g("sq") === "" || !(q >= 0)) return bad(3, "اكتب الكمية المتوفرة.");
+  if(q > 100) return bad(3, "الحد الأقصى 100 قطعة لكل منتج. قسّم الكمية على أكثر من منتج (حسب اللون أو المقاس).");
   const oq = Math.floor(+$("so_q").value) || 0, op = RI($("so_p").value);
   if(oq || op){
-    if(oq < 2 || !(op > 0)) return setErr("للعرض اكتب عدد القطع (2 أو أكثر) وسعر الجملة لهذا العدد.");
-    if(op >= oq * w) return setErr("سعر العرض لازم يكون أقل من " + oq + " × سعر الجملة العادي (" + money(oq * w) + ").");
+    if(oq < 2 || !(op > 0)) return bad(4, "للعرض اكتب عدد القطع (2 أو أكثر) وسعر الجملة لهذا العدد.");
+    if(op >= oq * w) return bad(4, "سعر العرض لازم يكون أقل من " + oq + " × سعر الجملة العادي (" + money(oq * w) + ").");
   }
   $("go").disabled = true; $("go").textContent = "جارٍ الحفظ...";
   const { data, error } = await sb.from("products").insert({ supplier_id: ME.id, category_id: +g("sc"), name: g("sn"), wholesale_price: w, suggested_price: w, stock: q, description: g("sd") || null, ...(oq ? { offer_qty: oq, offer_price: op } : {}), status: "pending" }).select("id").single();
@@ -111,9 +147,9 @@ async function addProduct(){
     if(/حد منتجات|انتهى الشهر/.test(error.message)){ PLANNOTE = error.message; return planView(); }
     $("go").disabled = false; $("go").textContent = "إرسال للمراجعة"; return setErr(error.message + NEED5(error.message));
   }
-  let bad = []; if(files.length) bad = await uploadImgs(data.id, files, 0);
+  let badf = []; if(files.length) badf = await uploadImgs(data.id, files, 0);
   await supplierView();
-  if(bad.length) alert("انحفظ المنتج لكن تعذر رفع بعض الصور:\n" + bad.join("\n") + "\nأضفها من زر الوصف والصور.");
+  if(badf.length) alert("انحفظ المنتج لكن تعذر رفع بعض الصور:\n" + badf.join("\n") + "\nأضفها من زر الوصف والصور.");
 }
 let EP = null;
 function supProduct(id){
@@ -388,7 +424,7 @@ function aSettings(){
   h += aInfoCard();
   h += '<div class="card"><b>💾 نسخة احتياطية</b><p class="sub">بتنزّل كل البيانات (حسابات، منتجات، طلبات، قيود مالية...) بملف واحد. اعملها كل أسبوع، واحفظ الملف بمكان آمن (Google Drive مثلاً). الصور الفعلية بتضل بالتخزين، والملف بيحتوي روابطها.</p><button class="btn full" id="bkb" onclick="aBackup()">تنزيل نسخة احتياطية الآن</button><div class="sub" id="bkm" style="margin-top:8px"></div></div>';
   h += '<div class="card" style="margin-top:12px"><b>التصنيفات (' + (AD.cats || []).length + ')</b>' + (AD.cats || []).map(c => '<details style="border-top:1px solid var(--ln);margin-top:8px;padding-top:8px"><summary style="cursor:pointer;font-weight:500;list-style:none">' + esc(c.icon || "🙂") + ' ' + esc(c.name) + ' <span class="sub">▾</span></summary><div class="row" style="gap:6px;margin-top:8px"><input id="ci' + c.id + '" value="' + esc(c.icon || "") + '" style="width:60px;text-align:center" placeholder="🙂"><input id="cn' + c.id + '" value="' + esc(c.name) + '"><button class="btn ghost" style="padding:6px 12px" onclick="aSaveCat(' + c.id + ')">حفظ</button></div></details>').join("") +
-    '<h2 style="margin:16px 0 0">إضافة تصنيف جديد</h2><div class="row" style="gap:6px;margin-top:8px"><input id="cia" style="width:60px;text-align:center" placeholder="🙂"><input id="cna" placeholder="اسم التصنيف"><button class="btn" style="padding:6px 14px" onclick="aSaveCat(null)">إضافة</button></div><div class="out" id="errc"></div></div>';
+    '<details class="fold" style="margin-top:14px;border-top:1px solid var(--ln);padding-top:10px"><summary>＋ إضافة تصنيف جديد</summary><div class="row" style="gap:6px;margin-top:8px"><input id="cia" style="width:60px;text-align:center" placeholder="🙂"><input id="cna" placeholder="اسم التصنيف"><button class="btn" style="padding:6px 14px" onclick="aSaveCat(null)">إضافة</button></div><div class="out" id="errc"></div></details></div>';
   return h;
 }
 async function aSaveSettings(){
@@ -409,7 +445,7 @@ async function aSaveCat(id){
 function aShipTab(){
   const sh = AD.orders.filter(o => o.status === "shipping"), dl = AD.orders.filter(o => o.status === "delivered").slice(0, 8);
   const card = o => { const m = o.merchant ? (o.merchant.business_name || o.merchant.full_name) : "—"; return '<div class="card" style="margin-top:12px"><div class="row"><b>#' + o.id + ' · ' + esc(o.city) + '</b><span class="st g">🚚 مع شركة التوصيل</span></div><div class="sub">' + o.order_items.map(i => esc(i.products ? i.products.name : "") + ' × ' + i.qty).join("، ") + ' · ' + esc(m) + '</div><div class="sub">الزبون: ' + esc(o.customer_name) + ' · ' + esc(o.customer_phone) + '</div>' + shipBox(o) +
-    '<div class="card" style="background:var(--bg);margin:10px 0 0"><b>تحديث تفاصيل التوصيل</b>' + shipFields(o) + '<div class="out" id="err' + o.id + '"></div><button class="btn full" style="margin-top:8px" onclick="aSaveShip(' + o.id + ')">حفظ التفاصيل</button></div>' + waButtons(o) + '<button class="btn full" style="margin-top:8px" onclick="aDeliver(' + o.id + ')">تم التسليم للزبون</button></div>'; };
+    '<details class="card fold" style="background:var(--bg);margin:10px 0 0"><summary>✏️ تحديث تفاصيل التوصيل</summary>' + shipFields(o) + '<div class="out" id="err' + o.id + '"></div><button class="btn full" style="margin-top:8px" onclick="aSaveShip(' + o.id + ')">حفظ التفاصيل</button></details>' + waButtons(o) + '<button class="btn full" style="margin-top:8px" onclick="aDeliver(' + o.id + ')">تم التسليم للزبون</button></div>'; };
   return '<h2 style="margin:14px 0 0">قيد التوصيل (' + sh.length + ')</h2>' + (sh.length ? sh.map(card).join("") : '<div class="card" style="margin-top:8px"><p class="sub">ما في شحنات قيد التوصيل.</p></div>') +
     (dl.length ? '<h2 style="margin:18px 0 0">آخر المسلَّمة</h2>' + dl.map(o => '<div class="card" style="margin-top:8px"><div class="row"><b>#' + o.id + ' · ' + esc(o.city) + '</b><span class="st g">✅ تم التسليم</span></div>' + shipBox(o) + '</div>').join("") : '');
 }
