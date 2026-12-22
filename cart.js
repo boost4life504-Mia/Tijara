@@ -210,4 +210,54 @@ async function notifGo(id){
   else if(ME.role === "supplier"){ STAB = n.kind === "product" ? "prd" : n.kind === "pay" ? "ear" : "ord"; await supplierView(); }
   else if(ME.role === "admin"){ AOPEN = n.ref_id && n.kind === "order" ? { t: "o", id: n.ref_id } : n.ref_id && n.kind === "product" ? { t: "p", id: n.ref_id } : null; await adminView(); }
 }
+
+// ===== الثيمات =====
+const DEFAULT_THEME = "d1";
+// [id, group, name, hb, hl, depo, pill, pillTxt, bg, card, ink, pri, onp, ok, lee, ht, dot]
+const THEMES = [
+ ["l1","فاتح","أخضر ديبولي","#101614","#f2b84b","#3fc9a5","#1b2420","#3fc9a5","#eef2ee","#ffffff","#16262b","#0e5c4d","#ffffff","#1b7a43","#ffffff","#ffffff","#f2b84b"],
+ ["l2","فاتح","أزرق ملكي","#0c1a36","#f5b83d","#6ea8ff","#16284d","#6ea8ff","#eef2f9","#ffffff","#16213a","#1d4ed8","#ffffff","#1a7f4b","#ffffff","#ffffff","#f5b83d"],
+ ["l3","فاتح","أسود وذهبي","#0a0a0a","#c9a227","#d9b648","#1c1c1c","#d9b648","#f5f3ee","#ffffff","#1a1a1a","#111111","#d9b648","#8a6d0f","#ffffff","#ffffff","#d9b648"],
+ ["l4","فاتح","بنفسجي","#1d1536","#ff9f6b","#b79cff","#2a1f4d","#b79cff","#f4f1fa","#ffffff","#221a35","#6d3fc4","#ffffff","#1b7a43","#ffffff","#ffffff","#ff9f6b"],
+ ["l5","فاتح","فاتح نظيف","#ffffff","#dde5df","#0e8a6f","#e6f4ef","#0e5c4d","#fafbfa","#ffffff","#16262b","#0e8a6f","#ffffff","#1b7a43","#16262b","#16262b","#e0a21c"],
+ ["l6","فاتح","زهري","#3b0f2a","#ff7eb6","#ff7eb6","#4d1838","#ff7eb6","#fdf0f5","#ffffff","#2a1420","#d6336c","#ffffff","#1b7a43","#ffffff","#ffffff","#ff7eb6"],
+ ["d1","داكن","أخضر داكن","#080c0b","#f2b84b","#3fc9a5","#18272b","#3fc9a5","#0f1a1d","#18272b","#e8efec","#4cc2a5","#06201a","#6fd18f","#ffffff","#ffffff","#f2b84b"],
+ ["d2","داكن","أزرق داكن","#060d1c","#f5b83d","#6ea8ff","#16284d","#6ea8ff","#0b1220","#131d33","#e6ecf8","#5b8cff","#ffffff","#6fd18f","#ffffff","#ffffff","#f5b83d"],
+ ["d3","داكن","أسود وذهبي داكن","#000000","#c9a227","#d9b648","#1c1c1c","#d9b648","#0d0d0d","#181818","#f0ece0","#d9b648","#111111","#d9b648","#ffffff","#ffffff","#d9b648"],
+ ["d4","داكن","بنفسجي داكن","#0f0a1c","#ff9f6b","#b79cff","#2a1f4d","#b79cff","#130f1f","#1d1730","#ece6fa","#9b7bff","#ffffff","#6fd18f","#ffffff","#ffffff","#ff9f6b"],
+ ["d5","داكن","رمادي داكن","#0b0e11","#e0a21c","#2fbf9a","#1a1f25","#2fbf9a","#111418","#1a1f25","#e6eaee","#2fbf9a","#06201a","#6fd18f","#ffffff","#ffffff","#e0a21c"],
+ ["d6","داكن","زهري داكن","#12070d","#ff7eb6","#ff7eb6","#2a1722","#ff7eb6","#1a0f15","#2a1722","#f8e6ee","#ff7eb6","#2a0a18","#ff9ec7","#ffffff","#ffffff","#ff7eb6"],
+ ["s1","خاص","كحلي مع ذهبي","#050a17","#d4a937","#d4a937","#111b3a","#d4a937","#0a1126","#111b3a","#e9ecf5","#d4a937","#0a1126","#e6c35a","#ffffff","#ffffff","#d4a937"],
+ ["s2","خاص","زيتي مع أسود","#000000","#8a9a3b","#a9bb4a","#1a1c10","#a9bb4a","#0e0f09","#1a1c10","#e6e8d8","#8a9a3b","#0e0f09","#b5c75a","#ffffff","#ffffff","#a9bb4a"],
+ ["s3","خاص","بوردو مع سكني","#3a0d1a","#e8c4a8","#e8c4a8","#5a1a2c","#e8c4a8","#2a0a14","#3d1322","#f2dfd0","#e8c4a8","#3a0d1a","#f0cfb4","#ffffff","#ffffff","#e8c4a8"]
+];
+function hexMix(a, b, t){ const p = h => [1,3,5].map(i => parseInt(h.slice(i, i + 2), 16)); const x = p(a), y = p(b); return "#" + x.map((v, i) => Math.round(v * t + y[i] * (1 - t)).toString(16).padStart(2, "0")).join(""); }
+function hexLum(h){ const c = [1,3,5].map(i => parseInt(h.slice(i, i + 2), 16)); return (c[0] * 299 + c[1] * 587 + c[2] * 114) / 1000; }
+function applyTheme(id){
+  const t = THEMES.find(x => x[0] === id) || THEMES.find(x => x[0] === DEFAULT_THEME);
+  const [, , , hb, hl, depo, pill, pillT, bg, card, ink, pri, onp, ok, lee, ht, dot] = t;
+  const dark = hexLum(bg) < 128;
+  const v = { "--bg": bg, "--sf": card, "--ink": ink, "--mut": hexMix(ink, bg, .62), "--ln": hexMix(ink, bg, .13), "--pri": pri, "--onp": onp,
+    "--acc": dark ? hl : hexMix(hl, "#000000", .8), "--accbg": hexMix(hl, bg, .2), "--ok": ok, "--okbg": hexMix(ok, bg, .16), "--bad": dark ? "#ff8b78" : "#a8321f",
+    "--hb": hb, "--hl": hl, "--depo": depo, "--hp": pill, "--hpt": pillT, "--lee": lee, "--ht": ht, "--dot": dot, "--hm": hexMix(ht, hb, .6) };
+  const r = document.documentElement; Object.keys(v).forEach(k => r.style.setProperty(k, v[k]));
+  r.style.colorScheme = dark ? "dark" : "light";
+  const m = document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute("content", hb);
+  try{ localStorage.setItem("dp_theme", t[0]); }catch(e){}
+  return t[0];
+}
+function curTheme(){ let s = null; try{ s = localStorage.getItem("dp_theme"); }catch(e){} return THEMES.some(x => x[0] === s) ? s : DEFAULT_THEME; }
+function logoSvg(h){ return '<svg viewBox="0 8 528.72 122" style="height:' + h + 'px;width:' + Math.round(h * 528.72 / 122) + 'px;display:block" role="img" aria-label="Depolee"><use href="#lg"/></svg>'; }
+function themeBtn(){ return '<button class="btn ghost" style="padding:5px 12px" aria-label="الثيم" onclick="themeOpen()">🎨</button>'; }
+function themeOpen(){
+  const cur = curTheme(); let o = document.getElementById("thm"); if(o) o.remove();
+  o = document.createElement("div"); o.id = "thm"; o.style.cssText = "position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
+  o.onclick = e => { if(e.target === o) o.remove(); };
+  const grp = g => '<div style="font-weight:500;margin:14px 0 8px">' + g + '</div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' + THEMES.filter(x => x[1] === g).map(x => '<button onclick="themePick(\'' + x[0] + '\')" style="border:2px solid ' + (x[0] === cur ? "var(--pri)" : "var(--ln)") + ';border-radius:12px;padding:0;overflow:hidden;background:' + x[8] + ';cursor:pointer;font:inherit"><div style="background:' + x[3] + ';height:20px;border-bottom:2px solid ' + x[4] + '"></div><div style="padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:6px"><div style="display:flex;gap:3px"><i style="width:14px;height:14px;border-radius:50%;background:' + x[11] + '"></i><i style="width:14px;height:14px;border-radius:50%;background:' + x[5] + '"></i><i style="width:14px;height:14px;border-radius:50%;background:' + x[9] + ';border:1px solid ' + x[4] + '"></i></div><span style="font-size:11px;color:' + x[10] + '">' + x[2] + '</span></div></button>').join("") + '</div>';
+  o.innerHTML = '<div style="background:var(--sf);color:var(--ink);width:100%;max-width:520px;max-height:82vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px 26px"><div class="row"><b style="font-size:17px">🎨 اختر الثيم</b><button class="btn ghost" style="padding:4px 12px" onclick="document.getElementById(\'thm\').remove()">إغلاق</button></div><div class="sub">بيتغيّر فوراً وبيتحفظ على جهازك.</div>' + grp("فاتح") + grp("داكن") + grp("خاص") + '</div>';
+  document.body.appendChild(o);
+}
+function themePick(id){ applyTheme(id); themeOpen(); }
+applyTheme(curTheme());
+
 window.__pc = 1;
