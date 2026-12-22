@@ -358,7 +358,7 @@ function promoCard(id){
   const cost = coinCost("text_promo");
   return '<div class="card" style="margin-top:12px;border-color:#f7c531"><div class="row"><b>✨ محتوى ترويجي بالذكاء الاصطناعي</b>' + (cost ? '<span class="st" style="display:inline-flex;align-items:center;gap:4px">' + coinSVG(14) + cost + '</span>' : '') + '</div>' +
     '<p class="sub">بضغطة وحدة بنكتبلك نص جاهز لإنستغرام وفيسبوك وتيك توك وواتساب، مع هاشتاغات وفكرة فيديو.</p>' +
-    '<label for="pm_lg">اللغة</label><select id="pm_lg"><option value="ar">العربية</option><option value="he">עברית</option></select>' +
+    '<label for="pm_lg">اللغة</label><select id="pm_lg"><option value="ar">العربية</option><option value="he">עברית</option><option value="en">English</option></select>' +
     '<button class="btn full" id="pm_b" style="margin-top:10px" onclick="promoGen(' + id + ')">✨ اكتب لي المحتوى</button><div class="out" id="pm_e"></div><div id="pm_r"></div></div>';
 }
 async function promoGen(id){
@@ -410,11 +410,11 @@ async function imgGen(pid, mode){
     if(error){ let t = error.message || String(error); try{ const j = await error.context.json(); if(j && j.error) t = j.error; }catch(_){} throw new Error(t); }
     if(data && data.error) throw new Error(data.error);
     if(WAL && data.balance != null){ WAL.balance = data.balance; coinRefresh(); }
-    m.textContent = "";
+    m.textContent = data.note ? "⚠️ " + data.note : "";
     const LB = { hand: "🤲 ماسك المنتج", use: "🏠 بالاستعمال", studio: "📷 استوديو" };
     const list = data.images || [{ kind: "", image: data.image, mime: data.mime }];
     $("ig_o").innerHTML = list.map(o => { const src = "data:" + o.mime + ";base64," + o.image, ext = /png/.test(o.mime) ? "png" : "jpg";
-      return '<div style="margin-top:10px">' + (o.kind ? '<b>' + LB[o.kind] + '</b>' : '') + '<div style="text-align:center;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;border-radius:12px;padding:6px;margin-top:4px"><img src="' + src + '" style="max-width:100%;border-radius:10px" alt=""></div><a class="btn full" style="display:block;text-align:center;text-decoration:none;margin-top:6px" download="depolee-' + pid + (o.kind ? '-' + o.kind : '') + '.' + ext + '" href="' + src + '">⬇️ تنزيل</a></div>'; }).join("");
+      return '<div style="margin-top:10px">' + (o.kind ? '<b>' + (o.label || LB[o.kind] || "") + '</b>' : '') + '<div style="text-align:center;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;border-radius:12px;padding:6px;margin-top:4px"><img src="' + src + '" style="max-width:100%;border-radius:10px" alt=""></div><a class="btn full" style="display:block;text-align:center;text-decoration:none;margin-top:6px" download="depolee-' + pid + (o.kind ? '-' + o.kind : '') + '.' + ext + '" href="' + src + '">⬇️ تنزيل</a></div>'; }).join("");
   }catch(err){ m.textContent = /not found|404/i.test(err.message) ? "ميزة الصور لسا ما انفعّلت بالنظام (دالة ai-image)." : err.message; }
   bs.forEach(b => b.disabled = false);
 }

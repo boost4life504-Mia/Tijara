@@ -405,9 +405,9 @@ async function aImgRun(id, mode){
     const { data, error } = await sb.functions.invoke("ai-image", { body: { product_id: id, image_id: AIMG, mode } });
     if(error) throw new Error(await aiErr(error));
     if(data && data.error) throw new Error(data.error);
-    AIRES = data.images || [{ kind: "", image: data.image, mime: data.mime }]; e.textContent = "";
+    AIRES = data.images || [{ kind: "", image: data.image, mime: data.mime }]; e.textContent = data.note ? "⚠️ " + data.note : "";
     const LB = { hand: "🤲 ماسك المنتج", use: "🏠 بالاستعمال", studio: "📷 استوديو" };
-    $("ai_r").innerHTML = AIRES.map((o, n) => '<div style="margin-top:10px">' + (o.kind ? '<b>' + LB[o.kind] + '</b>' : '') + '<div style="text-align:center;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;border-radius:12px;padding:6px;margin-top:4px"><img src="data:' + o.mime + ';base64,' + o.image + '" style="max-width:100%;border-radius:10px" alt=""></div><div class="two" style="margin-top:6px"><button class="btn" onclick="aImgApply(' + id + ',' + n + ',false)">استبدال المختارة</button><button class="btn ghost" onclick="aImgApply(' + id + ',' + n + ',true)">إضافة كجديدة</button></div></div>').join("") + '<p class="sub">الاستبدال بيطبّق على الصورة المختارة فقط، والأصلية بتضل محفوظة بالتخزين.</p>';
+    $("ai_r").innerHTML = AIRES.map((o, n) => '<div style="margin-top:10px">' + (o.kind ? '<b>' + (o.label || LB[o.kind] || '') + '</b>' : '') + '<div style="text-align:center;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;border-radius:12px;padding:6px;margin-top:4px"><img src="data:' + o.mime + ';base64,' + o.image + '" style="max-width:100%;border-radius:10px" alt=""></div><div class="two" style="margin-top:6px"><button class="btn" onclick="aImgApply(' + id + ',' + n + ',false)">استبدال المختارة</button><button class="btn ghost" onclick="aImgApply(' + id + ',' + n + ',true)">إضافة كجديدة</button></div></div>').join("") + '<p class="sub">الاستبدال بيطبّق على الصورة المختارة فقط، والأصلية بتضل محفوظة بالتخزين.</p>';
   }catch(err){ e.textContent = /not found|404/i.test(err.message) ? "ميزة الصور لسا ما انفعّلت بالنظام (دالة ai-image)." : err.message; }
 }
 async function aImgApply(id, n, asNew){
