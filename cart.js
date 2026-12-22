@@ -387,6 +387,32 @@ async function promoCopy(k){
   const t = k === "tags" ? PROMO.hashtags.map(h => "#" + String(h).replace(/^#/, "").replace(/\s+/g, "_")).join(" ") : PROMO[k];
   try{ await navigator.clipboard.writeText(t); toast("✅ اننسخ"); }catch(e){ const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try{ document.execCommand("copy"); toast("✅ اننسخ"); }catch(_){ toast("ما قدرت أنسخ"); } a.remove(); }
 }
+
+let IMGSEL = null;
+function imgCardAI(x){
+  const list = imgs(x); if(!list.length) return '';
+  const cost = coinCost("image_improve"); IMGSEL = list[0].id;
+  return '<div class="card" style="margin-top:12px;border-color:#f7c531"><div class="row"><b>🖼️ تحسين صور المنتج</b>' + (cost ? '<span class="st" style="display:inline-flex;align-items:center;gap:4px">' + coinSVG(14) + cost + '</span>' : '') + '</div>' +
+    '<p class="sub">اختر صورة، وبنحسّن جودتها أو بنشيل خلفيتها لتصير مناسبة للنشر.</p>' +
+    '<div style="display:flex;gap:8px;overflow-x:auto;padding:4px 0">' + list.map((i, n) => '<img src="' + imgUrl(i.path) + '" data-i="' + i.id + '" onclick="imgPick(' + i.id + ')" style="width:72px;height:72px;object-fit:cover;border-radius:12px;border:3px solid ' + (n === 0 ? "var(--pri)" : "transparent") + ';flex:none;cursor:pointer" alt="">').join("") + '</div>' +
+    '<div class="two" style="margin-top:8px"><button class="btn" id="ig_e" onclick="imgGen(' + x.id + ',\'enhance\')">✨ تحسين الجودة</button><button class="btn ghost" id="ig_r" onclick="imgGen(' + x.id + ',\'removebg\')">✂️ إزالة الخلفية</button></div><div class="out" id="ig_m"></div><div id="ig_o"></div></div>';
+}
+function imgPick(id){ IMGSEL = id; document.querySelectorAll("img[data-i]").forEach(e => e.style.borderColor = +e.dataset.i === id ? "var(--pri)" : "transparent"); }
+async function imgGen(pid, mode){
+  const m = $("ig_m"); m.textContent = ""; $("ig_o").innerHTML = "";
+  if(WAL && Number(WAL.balance) < coinCost("image_improve")){ m.textContent = "رصيدك ما بكفّي (المطلوب " + coinCost("image_improve") + " كوين). اشحن من 🪙 رصيدي."; return; }
+  const bs = [$("ig_e"), $("ig_r")]; bs.forEach(b => b.disabled = true); m.textContent = "جاري المعالجة... ممكن تاخد ثواني.";
+  try{
+    const { data, error } = await sb.functions.invoke("ai-image", { body: { product_id: pid, image_id: IMGSEL, mode } });
+    if(error){ let t = error.message || String(error); try{ const j = await error.context.json(); if(j && j.error) t = j.error; }catch(_){} throw new Error(t); }
+    if(data && data.error) throw new Error(data.error);
+    if(WAL && data.balance != null){ WAL.balance = data.balance; coinRefresh(); }
+    const src = "data:" + data.mime + ";base64," + data.image, ext = /png/.test(data.mime) ? "png" : "jpg";
+    m.textContent = "";
+    $("ig_o").innerHTML = '<div style="margin-top:10px;text-align:center;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;border-radius:12px;padding:6px"><img src="' + src + '" style="max-width:100%;border-radius:10px" alt=""></div><a class="btn full" style="display:block;text-align:center;text-decoration:none;margin-top:8px" download="depolee-' + pid + '.' + ext + '" href="' + src + '">⬇️ تنزيل الصورة</a>';
+  }catch(err){ m.textContent = /not found|404/i.test(err.message) ? "ميزة الصور لسا ما انفعّلت بالنظام (دالة ai-image)." : err.message; }
+  bs.forEach(b => b.disabled = false);
+}
 function coinRefresh(){ const c = document.querySelector(".coinchip"); if(c) c.outerHTML = coinChip(); }
 
 // ===== شريط التنقل السفلي (للجميع) + الرئيسية =====
