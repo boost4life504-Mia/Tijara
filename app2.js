@@ -16,6 +16,7 @@ async function supplierView(){
   if(p.error) return fail(p.error.message + NEED5(p.error.message));
   NOFN = !!(o.error && o.error.code === "PGRST202");
   if(o.error && !NOFN) return fail(o.error.message);
+  await loadWallet();
   SCATS = c.data || []; SP = p.data || []; SO = o.data || []; SL = l.data || []; EXITP = Number((s.data && s.data.value) || 0);
   drawSupplier();
 }
@@ -24,7 +25,7 @@ function drawSupplier(){
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = 0;
   const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
   const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["shp", "🚚 التوصيل"], ["ear", "المستحقات"], ["help", "❓ كيف تشتغل"]];
-  show(hdr() + '<div class="wrap" style="padding-bottom:100px"><div class="sub" style="margin:12px 0 0">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + ' · منتجاتك ' + used + ' من ' + (lim || "غير محدود") + ' · مستواك: ' + (TIER[ME.tier] || ME.tier) + planBtn() + '</div>' +
+  show(hdr() + '<div class="wrap" style="padding-bottom:100px"><div class="sub" style="margin:12px 0 0">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + ' · منتجاتك ' + used + ' من ' + (lim || "غير محدود") + ' · مستواك: ' + (TIER[ME.tier] || ME.tier) + coinBtn() + planBtn() + '</div>' +
     (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : STAB === "shp" ? supShip() : STAB === "help" ? helpS() : supEarn()) + '</div>' +
     bnavHTML([["prd", "🏠", "منتجاتي", 0, "STAB='prd';drawSupplier()"], ["ord", "📦", "الطلبات", SO.filter(o => o.status === "new").length, "STAB='ord';drawSupplier()"], ["shp", "🚚", "التوصيل", 0, "STAB='shp';drawSupplier()"], ["ear", "💰", "المستحقات", 0, "STAB='ear';drawSupplier()"], ["more", "☰", "المزيد", 0, "supMore()"]], ["help"].includes(STAB) ? "more" : STAB));
 }
@@ -41,7 +42,7 @@ async function saveAddr(){
   if(error) return $("err2").textContent = error.message + (/address/.test(error.message) ? " — نفّذ ملف phase16.sql بـSupabase أولاً." : "");
   ME.address = v; ADEDIT = false; $("addrw").innerHTML = addrCard(); toast("✅ انحفظ العنوان");
 }
-function supMore(){ moreSheet([["❓", "كيف تشتغل", "STAB='help';drawSupplier()"], ["ℹ️", "من نحن", "aboutOpen()"], ["💳", SUB.plans.is_trial ? "اختر باقة" : "تغيير الباقة", "PLANNOTE='';planView()"]]); }
+function supMore(){ moreSheet([["❓", "كيف تشتغل", "STAB='help';drawSupplier()"], ["🪙", "رصيد الكوينز", "walletOpen()"], ["ℹ️", "من نحن", "aboutOpen()"], ["💳", SUB.plans.is_trial ? "اختر باقة" : "تغيير الباقة", "PLANNOTE='';planView()"]]); }
 function supCard(x){
   const cn = x.categories ? x.categories.name : "";
   const bd = x.status === "pending" ? '<span class="fb" style="background:var(--acc)">بانتظار الموافقة</span>' : x.status === "rejected" ? '<span class="fb" style="background:var(--bad)">مرفوض</span>' : (x.stock > 0 ? '<span class="fb" style="background:var(--ok)">معروض</span>' : '<span class="fb" style="background:var(--bad)">نفد</span>');
@@ -286,7 +287,7 @@ async function adminView(){
   const SET = {}; (st.data || []).forEach(x => { SET[x.key] = Number(x.value); });
   AD = { orders: o.data || [], allp: p.data || [], pending: (p.data || []).filter(x => x.status === "pending"), couriers: c.data || [], ledger: l.data || [], profiles: pf.data || [], rets: rt.error ? [] : (rt.data || []), set: SET, bal: bl.error ? null : (bl.data || []), pays: py.error ? [] : (py.data || []), v7: !rt.error && !bl.error };
   const cr = await loadCats(true); AD.cats = cr.data || [];
-  await loadInfo();
+  await loadInfo(); await loadCoinAdmin();
   drawAdmin();
 }
 function drawAdmin(){
@@ -435,11 +436,69 @@ async function aSaveInfo(){
   if(error) return $("erri").textContent = error.message + (/site_info/.test(error.message) ? " — نفّذ ملف phase24.sql بـSupabase أولاً." : "");
   alert("تم الحفظ."); adminView();
 }
+
+async function loadCoinAdmin(){
+  try{
+    const [w, c, p] = await Promise.all([sb.from("coin_wallets").select("*"), sb.from("coin_costs").select("*").order("sort"), sb.from("coin_plans").select("*").order("sort")]);
+    AD.wal = w.error ? null : (w.data || []); COSTS = c.error ? [] : (c.data || []); CPLANS = p.error ? [] : (p.data || []);
+  }catch(e){ AD.wal = null; }
+}
+function aCoinCard(){
+  if(!AD.wal) return '<div class="card" style="margin-top:12px"><b>🪙 الكوينز</b><div class="out">نفّذ ملف phase25.sql بـSupabase لتفعيل نظام الكوينز.</div></div>';
+  const acc = AD.profiles.filter(p => p.role === "merchant" || p.role === "supplier");
+  const bal = id => { const w = AD.wal.find(x => x.user_id === id); return w ? Number(w.balance) : 0; };
+  return '<details class="card fold" style="margin-top:12px"><summary>🪙 كوينز الحسابات (' + acc.length + ')</summary><p class="sub">فعّل الباقة بعد ما تستلم الدفع، أو أضف كوينز يدوياً.</p>' +
+    (acc.length ? acc.map(p => '<div class="row" style="border-top:1px solid var(--ln);padding:8px 0"><span>' + esc(p.business_name || p.full_name || p.phone || "بدون اسم") + ' <span class="sub">· ' + (p.role === "merchant" ? "تاجر" : "مورد") + '</span></span><span style="display:flex;gap:8px;align-items:center"><b>' + bal(p.id).toLocaleString("en-US") + '</b><button class="btn ghost" style="padding:4px 12px" onclick="aCoinOpen(\'' + p.id + '\')">إدارة</button></span></div>').join("") : '<p class="sub">ما في حسابات.</p>') + '</details>';
+}
+function aCoinOpen(uid){
+  const p = AD.profiles.find(x => x.id === uid); if(!p) return;
+  const w = AD.wal.find(x => x.user_id === uid), until = w && w.plan_until ? new Date(w.plan_until) : null;
+  let o = document.getElementById("acn"); if(o) o.remove();
+  o = document.createElement("div"); o.id = "acn"; o.style.cssText = "position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
+  o.onclick = e => { if(e.target === o) o.remove(); };
+  o.innerHTML = '<div style="background:var(--sf);color:var(--ink);width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px 30px;direction:rtl"><div class="row"><b style="font-size:17px">🪙 ' + esc(p.business_name || p.full_name || "") + '</b><button class="btn ghost" style="padding:4px 12px" onclick="document.getElementById(\'acn\').remove()">✕</button></div>' +
+    '<div class="card" style="margin-top:12px;text-align:center"><div style="font-size:34px;font-weight:700">' + (w ? Number(w.balance).toLocaleString("en-US") : 0) + '</div><div class="sub">' + (w && w.plan_code ? "آخر باقة: " + esc((CPLANS.find(x => x.code === w.plan_code) || {}).name || w.plan_code) + (until ? " · لحد " + until.getDate() + "/" + (until.getMonth() + 1) + "/" + until.getFullYear() : "") : "ما اشترك بباقة") + (w && w.gift_used ? " · أخذ الهدية" : "") + '</div></div>' +
+    '<label for="cpl_s">تفعيل باقة (بعد استلام الدفع)</label><select id="cpl_s">' + CPLANS.filter(x => x.active).map(x => '<option value="' + x.code + '">' + esc(x.name) + ' · ' + money(x.price) + ' · ' + x.coins + ' كوين' + (!(w && w.gift_used) && x.gift ? ' + هدية ' + x.gift : '') + '</option>').join("") + '</select>' +
+    '<button class="btn full" style="margin-top:8px" onclick="aGrantPlan(\'' + uid + '\')">تفعيل الباقة</button>' +
+    '<label for="cad_n" style="margin-top:16px">أو إضافة / سحب كوينز يدوياً (اكتب سالب للسحب)</label><input id="cad_n" type="number" inputmode="numeric" step="1" placeholder="مثلاً 100 أو -20"><input id="cad_t" placeholder="ملاحظة (اختياري)" style="margin-top:6px">' +
+    '<button class="btn ghost full" style="margin-top:8px" onclick="aAddCoins(\'' + uid + '\')">تنفيذ</button><div class="out" id="errcn"></div></div>';
+  document.body.appendChild(o);
+}
+async function aGrantPlan(uid){
+  const code = $("cpl_s").value, pl = CPLANS.find(x => x.code === code); if(!pl) return;
+  if(!confirm("تفعيل باقة " + pl.name + " (" + money(pl.price) + ") لهذا الحساب؟ تأكد إنك استلمت الدفع.")) return;
+  const { error } = await sb.rpc("admin_grant_plan", { p_user: uid, p_code: code });
+  if(error) return $("errcn").textContent = error.message + (/admin_grant_plan/.test(error.message) ? " — نفّذ ملف phase25.sql بـSupabase أولاً." : "");
+  toast("✅ انفعّلت الباقة"); document.getElementById("acn").remove(); adminView();
+}
+async function aAddCoins(uid){
+  const n = Math.round(+$("cad_n").value); if(!n) return $("errcn").textContent = "اكتب عدد الكوينز.";
+  const { error } = await sb.rpc("admin_add_coins", { p_user: uid, p_amount: n, p_note: $("cad_t").value });
+  if(error) return $("errcn").textContent = error.message;
+  toast("✅ انحفظ"); document.getElementById("acn").remove(); adminView();
+}
+function aCostCard(){
+  if(!COSTS.length) return "";
+  return '<details class="card fold" style="margin-top:12px"><summary>🪙 تكلفة العمليات بالكوينز</summary><p class="sub">كم كوين بتنخصم لكل عملية. الصفر يعني مجاناً. بتنطبق على العمليات الجديدة.</p>' +
+    COSTS.map(x => '<label for="cc_' + x.action + '">' + esc(x.label) + '</label><input id="cc_' + x.action + '" type="number" min="0" step="1" inputmode="numeric" value="' + x.cost + '">').join("") +
+    '<div class="out" id="errcc"></div><button class="btn full" style="margin-top:10px" onclick="aSaveCosts()">حفظ</button>' +
+    '<h2 style="margin:16px 0 6px">الباقات</h2>' + CPLANS.map(x => '<div class="row"><span>' + esc(x.name) + '</span><span class="sub">' + money(x.price) + ' · ' + x.coins + ' كوين' + (x.gift ? ' + ' + x.gift + ' هدية' : '') + '</span></div>').join("") + '<p class="sub">لتعديل الباقات: جدول coin_plans بـSupabase.</p></details>';
+}
+async function aSaveCosts(){
+  for(const x of COSTS){
+    const v = Math.round(+$("cc_" + x.action).value); if(!(v >= 0)) return $("errcc").textContent = "قيمة غير صحيحة.";
+    if(v === Number(x.cost)) continue;
+    const { error } = await sb.from("coin_costs").update({ cost: v }).eq("action", x.action);
+    if(error) return $("errcc").textContent = error.message;
+  }
+  toast("✅ انحفظت التكاليف"); adminView();
+}
 function aSettings(){
   let h = '<div class="card" style="margin-top:12px"><b>الإعدادات</b><p class="sub">التغييرات بتنطبق على الطلبات الجديدة. الطلبات اللي انسجلت قبل ما بتتغير.</p>';
   SETLAB.forEach(g => { h += '<h2 style="margin:14px 0 0">' + g[0] + '</h2>' + g[1].map(k => '<label for="set_' + k[0] + '">' + k[1] + '</label><input id="set_' + k[0] + '" type="number" min="0" step="any" inputmode="decimal" value="' + (AD.set[k[0]] == null ? "" : AD.set[k[0]]) + '">').join(""); });
   h += '<div class="out" id="errs"></div><button class="btn full" style="margin-top:12px" onclick="aSaveSettings()">حفظ الإعدادات</button></div>';
   h += aInfoCard();
+  h += aCostCard();
   h += '<div class="card"><b>💾 نسخة احتياطية</b><p class="sub">بتنزّل كل البيانات (حسابات، منتجات، طلبات، قيود مالية...) بملف واحد. اعملها كل أسبوع، واحفظ الملف بمكان آمن (Google Drive مثلاً). الصور الفعلية بتضل بالتخزين، والملف بيحتوي روابطها.</p><button class="btn full" id="bkb" onclick="aBackup()">تنزيل نسخة احتياطية الآن</button><div class="sub" id="bkm" style="margin-top:8px"></div></div>';
   h += '<div class="card" style="margin-top:12px"><b>التصنيفات (' + (AD.cats || []).length + ')</b>' + (AD.cats || []).map(c => '<details style="border-top:1px solid var(--ln);margin-top:8px;padding-top:8px"><summary style="cursor:pointer;font-weight:500;list-style:none">' + esc(c.icon || "🙂") + ' ' + esc(c.name) + ' <span class="sub">▾</span></summary><div class="row" style="gap:6px;margin-top:8px"><input id="ci' + c.id + '" value="' + esc(c.icon || "") + '" style="width:60px;text-align:center" placeholder="🙂"><input id="cn' + c.id + '" value="' + esc(c.name) + '"><button class="btn ghost" style="padding:6px 12px" onclick="aSaveCat(' + c.id + ')">حفظ</button></div></details>').join("") +
     '<details class="fold" style="margin-top:14px;border-top:1px solid var(--ln);padding-top:10px"><summary>＋ إضافة تصنيف جديد</summary><div class="row" style="gap:6px;margin-top:8px"><input id="cia" style="width:60px;text-align:center" placeholder="🙂"><input id="cna" placeholder="اسم التصنيف"><button class="btn" style="padding:6px 14px" onclick="aSaveCat(null)">إضافة</button></div><div class="out" id="errc"></div></details></div>';
@@ -528,6 +587,7 @@ function aAccounts(){
     h += grp("مستحقات الموردين", "supplier") + grp("أرباح التجار", "merchant") + grp("مستحق لشركات التوصيل", "courier");
     h += '<div class="card" style="margin-top:12px"><b>آخر الدفعات</b>' + (AD.pays.length ? AD.pays.map(x => '<div class="row"><span>' + new Date(x.paid_at).toLocaleDateString("en-GB") + ' · ' + esc(x.party_type === "courier" ? cn(x.courier_id) : nm(x.user_id)) + (x.method ? ' · ' + esc(x.method) : '') + '</span><b>' + money(Number(x.amount)) + '</b></div>').join("") : '<p class="sub">ما في دفعات مسجّلة.</p>') + '</div>';
   }
+  h += aCoinCard();
   const cnt = t => AD.profiles.filter(p => p.tier === t && (p.role === "merchant" || p.role === "supplier")).length;
   h += '<div class="card" style="margin-top:12px"><b>المستويات (بعدد القطع، تراكمي)</b>' + [["new", "جديد (أقل من " + (AD.set.tier_bronze || 50) + ")"], ["bronze", "برونزي (من " + (AD.set.tier_bronze || 50) + ")"], ["silver", "فضي (من " + (AD.set.tier_silver || 200) + ")"], ["gold", "ذهبي (من " + (AD.set.tier_gold || 1000) + ")"], ["diamond", "ألماسي (من " + (AD.set.tier_diamond || 3000) + ")"], ["elite", "النخبة (من " + (AD.set.tier_elite || 5000) + ")"]].map(x => '<div class="row"><span>' + x[1] + '</span><b>' + cnt(x[0]) + '</b></div>').join("") +
     '<button class="btn full" style="margin-top:10px" onclick="aTiers()">تحديث المستويات الآن</button><p class="sub">التاجر: قطع مسلّمة. المورد: مخزون مضاف (متوفر + مباع). بتتحدث تلقائياً لما يفتحوا حساباتهم، والزر بيحدّث الكل.</p></div>';

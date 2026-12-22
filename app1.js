@@ -225,7 +225,7 @@ async function merchantView(){
   if(p.error) return fail(p.error.message + NEED5(p.error.message));
   CATS = ["الكل"].concat((c.data || []).map(x => x.name)); PRODUCTS = p.data || [];
   (s.data || []).forEach(r => { FEES[r.key.replace("delivery_fee_", "")] = Number(r.value); });
-  loadInfo();
+  loadInfo(); await loadWallet();
   if(!(await loadOrders())) return;
   loadCart();
   drawMerchant();
@@ -280,7 +280,7 @@ function drawMerchant(){
   const nOff = PRODUCTS.filter(x => isClr(x) && x.stock > 0).length, nShip = ORDERS.filter(o => o.status === "shipping").length;
   const NAV = [["cat", "🏠", "الكتالوج", 0], ["off", "🔥", "عروض", nOff], ["cart", "🛒", "السلة", CART.length], ["ord", "📦", "طلباتي", nShip], ["more", "☰", "المزيد", 0]];
   const act = ["shp", "pro", "help"].includes(MTAB) ? "more" : MTAB;
-  show(hdr() + '<div class="wrap" style="padding-bottom:96px"><div class="sub" style="margin:12px 0 0">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + free + ' · مستواك: ' + (TIER[ME.tier] || ME.tier) + '</div>' +
+  show(hdr() + '<div class="wrap" style="padding-bottom:96px"><div class="sub" style="margin:12px 0 0">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + free + ' · مستواك: ' + (TIER[ME.tier] || ME.tier) + coinBtn() + '</div>' +
   (MTAB === "cat" ? catalogHTML() : MTAB === "off" ? offersHTML() : MTAB === "cart" ? cartHTML() : MTAB === "ord" ? ordersHTML() : MTAB === "shp" ? merchantShip() : MTAB === "help" ? helpM() : profitHTML()) + '</div>' +
   '<nav class="bnav"><div>' + NAV.map(t => '<button class="' + (act === t[0] ? "on" : "") + '" onclick="' + (t[0] === "more" ? "moreOpen()" : "MTAB=\'" + t[0] + "\';drawMerchant()") + '"><span class="i">' + t[1] + '</span>' + t[2] + (t[3] ? '<span class="bd">' + t[3] + '</span>' : '') + '</button>').join("") + '</div></nav>');
 }

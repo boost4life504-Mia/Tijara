@@ -299,7 +299,42 @@ const isClr = x => !!x.clearance && x.regular_price != null && Number(x.regular_
 const clrPct = x => Math.round((1 - mp(x) / Number(x.regular_price)) * 100);
 function moreOpen(){
   const n = ORDERS.filter(x => x.status === "shipping").length;
-  moreSheet([["🚚", "التوصيل" + (n ? " (" + n + ")" : ""), "MTAB='shp';drawMerchant()"], ["💰", "الأرباح", "MTAB='pro';drawMerchant()"], ["❓", "كيف تشتغل", "MTAB='help';drawMerchant()"], ["ℹ️", "من نحن", "aboutOpen()"], ["💳", SUB.plans.is_trial ? "اختر باقة" : "تغيير الباقة", "PLANNOTE='';planView()"]]);
+  moreSheet([["🚚", "التوصيل" + (n ? " (" + n + ")" : ""), "MTAB='shp';drawMerchant()"], ["💰", "الأرباح", "MTAB='pro';drawMerchant()"], ["❓", "كيف تشتغل", "MTAB='help';drawMerchant()"], ["🪙", "رصيد الكوينز", "walletOpen()"], ["ℹ️", "من نحن", "aboutOpen()"], ["💳", SUB.plans.is_trial ? "اختر باقة" : "تغيير الباقة", "PLANNOTE='';planView()"]]);
+}
+
+// ===== الكوينز =====
+let WAL = null, COSTS = [], CPLANS = [], CLEDGER = [];
+async function loadWallet(){
+  try{
+    const [w, c, p] = await Promise.all([sb.rpc("my_wallet"), sb.from("coin_costs").select("*").order("sort"), sb.from("coin_plans").select("*").eq("active", true).order("sort")]);
+    WAL = w.error ? null : (w.data && w.data[0]) || null; COSTS = c.error ? [] : (c.data || []); CPLANS = p.error ? [] : (p.data || []);
+  }catch(e){ WAL = null; }
+}
+const coinBtn = () => WAL ? ' · <a href="#" style="color:inherit;text-decoration:none;font-weight:700" onclick="walletOpen();return false">🪙 ' + Number(WAL.balance).toLocaleString("en-US") + ' كوين</a>' : '';
+const coinCost = a => { const x = COSTS.find(z => z.action === a); return x ? Number(x.cost) : 0; };
+async function spendCoins(action, note){
+  const { data, error } = await sb.rpc("spend_coins", { p_action: action, p_note: note || null });
+  if(error) return { ok: false, error: error.message };
+  if(WAL) WAL.balance = data;
+  return { ok: true, balance: data };
+}
+async function walletOpen(){
+  let o = document.getElementById("wlt"); if(o) o.remove();
+  o = document.createElement("div"); o.id = "wlt"; o.style.cssText = "position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
+  o.onclick = e => { if(e.target === o) o.remove(); };
+  o.innerHTML = '<div style="background:var(--sf);color:var(--ink);width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px 30px;direction:rtl"><p class="sub">...</p></div>';
+  document.body.appendChild(o);
+  await loadWallet();
+  let led = []; try{ const r = await sb.from("coin_ledger").select("delta,balance_after,kind,action,note,created_at").eq("user_id", ME.id).order("id", { ascending: false }).limit(10); led = r.data || []; }catch(e){}
+  const w = WAL, K = { trial: "تجربة مجانية", plan: "باقة", gift: "هدية", spend: "استعمال", refund: "إرجاع", admin: "تعديل الإدارة" };
+  const lab = a => { const x = COSTS.find(z => z.action === a); return x ? x.label : ""; };
+  const until = w && w.plan_until ? new Date(w.plan_until) : null;
+  o.firstChild.innerHTML = '<div class="row"><b style="font-size:18px">🪙 رصيد الكوينز</b><button class="btn ghost" style="padding:4px 12px" onclick="document.getElementById(\'wlt\').remove()">✕</button></div>' +
+    (w ? '<div class="card" style="margin-top:12px;text-align:center"><div style="font-size:38px;font-weight:700">' + Number(w.balance).toLocaleString("en-US") + '</div><div class="sub">' + (w.plan_code && until && until > new Date() ? "باقتك: " + esc((CPLANS.find(p => p.code === w.plan_code) || {}).name || "") + " · لحد " + until.getDate() + "/" + (until.getMonth() + 1) + "/" + until.getFullYear() : "ما عندك باقة فعّالة. الكوينز المتبقية بتضل معك وبتتراكم.") + '</div></div>' : '<div class="card"><p class="sub">نظام الكوينز لسا ما انفعّل. (نفّذ phase25.sql بـSupabase)</p></div>') +
+    '<h2 style="margin:16px 0 8px">كم بتكلّف كل عملية</h2>' + (COSTS.filter(x => x.action !== "trial_grant" && Number(x.cost) > 0).map(x => '<div class="row"><span>' + esc(x.label) + '</span><b>' + x.cost + ' كوين</b></div>').join("") || '<p class="sub">ما في عمليات مسعّرة بعد.</p>') +
+    '<h2 style="margin:16px 0 8px">الباقات</h2>' + CPLANS.map(p => '<div class="card" style="margin:0 0 8px"><div class="row"><b>' + esc(p.name) + '</b><b>' + money(p.price) + '</b></div><div class="sub">' + Number(p.coins).toLocaleString("en-US") + ' كوين' + (p.gift ? ' + ' + p.gift + ' هدية عند أول اشتراك' : '') + (p.bonus_products ? ' + ' + p.bonus_products + ' منتج مجاني' : '') + ' · سعر الكوين ' + (Math.round(p.price / p.coins * 100) / 100) + ' ₪</div></div>').join("") +
+    '<button class="btn full" style="margin-top:8px" onclick="document.getElementById(\'wlt\').remove();aboutOpen()">للاشتراك أو شحن الرصيد: تواصل معنا</button>' +
+    (led.length ? '<h2 style="margin:16px 0 8px">آخر الحركات</h2>' + led.map(l => '<div class="row" style="border-top:1px solid var(--ln);padding:6px 0"><span>' + (K[l.kind] || l.kind) + (l.action ? ' · ' + esc(lab(l.action) || l.action) : (l.note && l.kind !== "refund" ? ' · ' + esc(l.note) : '')) + '<div class="sub">' + new Date(l.created_at).toLocaleDateString("en-GB") + '</div></span><b style="color:var(--' + (l.delta > 0 ? "ok" : "bad") + ')" dir="ltr">' + (l.delta > 0 ? "+" : "") + l.delta + '</b></div>').join("") : '');
 }
 
 // ===== شريط التنقل السفلي (للجميع) + الرئيسية =====
