@@ -354,6 +354,7 @@ function aSettings(){
   let h = '<div class="card" style="margin-top:12px"><b>الإعدادات</b><p class="sub">التغييرات بتنطبق على الطلبات الجديدة. الطلبات اللي انسجلت قبل ما بتتغير.</p>';
   SETLAB.forEach(g => { h += '<h2 style="margin:14px 0 0">' + g[0] + '</h2>' + g[1].map(k => '<label for="set_' + k[0] + '">' + k[1] + '</label><input id="set_' + k[0] + '" type="number" min="0" step="any" inputmode="decimal" value="' + (AD.set[k[0]] == null ? "" : AD.set[k[0]]) + '">').join(""); });
   h += '<div class="out" id="errs"></div><button class="btn full" style="margin-top:12px" onclick="aSaveSettings()">حفظ الإعدادات</button></div>';
+  h += '<div class="card"><b>💾 نسخة احتياطية</b><p class="sub">بتنزّل كل البيانات (حسابات، منتجات، طلبات، قيود مالية...) بملف واحد. اعملها كل أسبوع، واحفظ الملف بمكان آمن (Google Drive مثلاً). الصور الفعلية بتضل بالتخزين، والملف بيحتوي روابطها.</p><button class="btn full" id="bkb" onclick="aBackup()">تنزيل نسخة احتياطية الآن</button><div class="sub" id="bkm" style="margin-top:8px"></div></div>';
   h += '<div class="card" style="margin-top:12px"><b>التصنيفات (' + (AD.cats || []).length + ')</b>' + (AD.cats || []).map(c => '<div class="row" style="gap:6px;margin-top:8px"><input id="ci' + c.id + '" value="' + esc(c.icon || "") + '" style="width:60px;text-align:center" placeholder="🙂"><input id="cn' + c.id + '" value="' + esc(c.name) + '"><button class="btn ghost" style="padding:6px 12px" onclick="aSaveCat(' + c.id + ')">حفظ</button></div>').join("") +
     '<h2 style="margin:16px 0 0">إضافة تصنيف جديد</h2><div class="row" style="gap:6px;margin-top:8px"><input id="cia" style="width:60px;text-align:center" placeholder="🙂"><input id="cna" placeholder="اسم التصنيف"><button class="btn" style="padding:6px 14px" onclick="aSaveCat(null)">إضافة</button></div><div class="out" id="errc"></div></div>';
   return h;
@@ -467,4 +468,27 @@ async function aReview(id, ok){ const { error } = await sb.rpc("review_product",
 
 const tmo = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg || "انتهت مهلة الاتصال بالخادم. تأكد من الإنترنت ومن إن مشروع Supabase شغّال (مش متوقف).")), ms || 10000))]);
 (async function(){ show('<p class="sub" style="padding:24px">جاري التحميل...</p>'); try{ const { data: { session } } = await tmo(sb.auth.getSession(), 8000); session ? await enter() : authView(); }catch(e){ document.body.insertAdjacentHTML("afterbegin", '<div class="wrap narrow"><h1>صار خطأ</h1><div class="card"><div class="out">' + String(e && e.message || e) + '</div><button class="btn full" onclick="location.reload()">إعادة تحميل</button></div></div>'); }})();
+
+async function aBackup(){
+  const b = $("bkb"), m = $("bkm"); b.disabled = true;
+  const tabs = ["profiles","categories","products","product_images","plans","subscriptions","settings","couriers","orders","order_items","returns","ledger","payouts","notifications"];
+  const out = { app: "Depolee", created_at: new Date().toISOString(), tables: {}, counts: {} }; const bad = [];
+  try{
+    for(const t of tabs){
+      m.textContent = "جاري تحميل: " + t; let all = [], from = 0;
+      while(true){
+        const { data, error } = await sb.from(t).select("*").range(from, from + 999);
+        if(error){ bad.push(t + ": " + error.message); break; }
+        all = all.concat(data || []); if(!data || data.length < 1000) break; from += 1000;
+      }
+      out.tables[t] = all; out.counts[t] = all.length;
+    }
+    const d = new Date(), pad = n => String(n).padStart(2, "0");
+    const name = "depolee-backup-" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + ".json";
+    const blob = new Blob([JSON.stringify(out)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    m.textContent = (bad.length ? "⚠️ تعذر تحميل: " + bad.join(" | ") + ". " : "✅ ") + "تم تنزيل " + name + " (" + Object.entries(out.counts).map(e => e[0] + " " + e[1]).join("، ") + ")";
+  }catch(e){ m.textContent = "تعذر: " + e.message; }
+  b.disabled = false;
+}
 window.__p2=1;
