@@ -133,7 +133,7 @@ function authView(){
     '<div><label for="c">المدينة</label><input id="c"></div><div></div>' +
     '<div><label for="e">الإيميل</label><input id="e" type="email" autocomplete="email"></div><div><label for="p">كلمة المرور (6 خانات على الأقل)</label><input id="p" type="password" autocomplete="new-password"></div></div>' +
     '<div class="out" id="err"></div><button class="btn full" onclick="doSignup()">إنشاء الحساب</button>') +
-  '</div><div class="sub" style="margin-top:14px;text-align:center">بدك تدخل بحساب ثاني بنفس الوقت؟ ' + (SLOT ? '<b>(نافذة حساب ' + SLOT + ')</b> · ' : '') + '<a href="?s=2" target="_blank" rel="noopener">حساب 2</a> · <a href="?s=3" target="_blank" rel="noopener">حساب 3</a> · <a href="./" target="_blank" rel="noopener">الرئيسي</a></div></div>');
+  '</div><div style="text-align:center;margin-top:12px"><button class="chip" onclick="aboutOpen()">ℹ️ من نحن · تواصل معنا</button></div><div class="sub" style="margin-top:14px;text-align:center">بدك تدخل بحساب ثاني بنفس الوقت؟ ' + (SLOT ? '<b>(نافذة حساب ' + SLOT + ')</b> · ' : '') + '<a href="?s=2" target="_blank" rel="noopener">حساب 2</a> · <a href="?s=3" target="_blank" rel="noopener">حساب 3</a> · <a href="./" target="_blank" rel="noopener">الرئيسي</a></div></div>');
 }
 function setErr(t){ $("err").textContent = t; }
 async function doLogin(){
@@ -224,6 +224,7 @@ async function merchantView(){
   if(p.error) return fail(p.error.message + NEED5(p.error.message));
   CATS = ["الكل"].concat((c.data || []).map(x => x.name)); PRODUCTS = p.data || [];
   (s.data || []).forEach(r => { FEES[r.key.replace("delivery_fee_", "")] = Number(r.value); });
+  loadInfo();
   if(!(await loadOrders())) return;
   loadCart();
   drawMerchant();
@@ -272,11 +273,13 @@ async function submitReturn(id){
 const itemsTotal = o => o.order_items.reduce((a, i) => a + i.sale_price * i.qty, 0);
 const orderProfit = o => o.order_items.reduce((a, i) => a + (i.sale_price - ic(i)) * i.qty, 0);
 function drawMerchant(){
-  const d = new Date(SUB.free_until), free = d > new Date() ? "الشهر المجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() : "";
-  const T = [["cat", "الكتالوج"], ["cart", "🛒 السلة (" + CART.length + ")"], ["ord", "طلباتي (" + ORDERS.length + ")"], ["shp", "🚚 التوصيل" + (ORDERS.filter(o => o.status === "shipping").length ? " (" + ORDERS.filter(o => o.status === "shipping").length + ")" : "")], ["pro", "الأرباح"], ["help", "❓ كيف تشتغل"]];
-  show(hdr() + '<div class="wrap"><div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="st g">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + '</span>' + planBtn() + ' <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span> ' + (free ? '<span class="sub">' + free + '</span>' : '') + '</div>' +
-  '<div class="tabs">' + T.map(t => '<button class="' + (MTAB === t[0] ? "on" : "") + '" onclick="MTAB=\'' + t[0] + '\';drawMerchant()">' + t[1] + '</button>').join("") + '</div>' +
-  (MTAB === "cat" ? catalogHTML() : MTAB === "cart" ? cartHTML() : MTAB === "ord" ? ordersHTML() : MTAB === "shp" ? merchantShip() : MTAB === "help" ? helpM() : profitHTML()) + '</div>');
+  const d = new Date(SUB.free_until), free = d > new Date() ? " · مجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) : "";
+  const nOff = PRODUCTS.filter(x => isClr(x) && x.stock > 0).length, nShip = ORDERS.filter(o => o.status === "shipping").length;
+  const NAV = [["cat", "🏠", "الكتالوج", 0], ["off", "🔥", "عروض", nOff], ["cart", "🛒", "السلة", CART.length], ["ord", "📦", "طلباتي", nShip], ["more", "☰", "المزيد", 0]];
+  const act = ["shp", "pro", "help"].includes(MTAB) ? "more" : MTAB;
+  show(hdr() + '<div class="wrap" style="padding-bottom:96px"><div class="sub" style="margin:12px 0 0">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + free + ' · مستواك: ' + (TIER[ME.tier] || ME.tier) + '</div>' +
+  (MTAB === "cat" ? catalogHTML() : MTAB === "off" ? offersHTML() : MTAB === "cart" ? cartHTML() : MTAB === "ord" ? ordersHTML() : MTAB === "shp" ? merchantShip() : MTAB === "help" ? helpM() : profitHTML()) + '</div>' +
+  '<nav class="bnav"><div>' + NAV.map(t => '<button class="' + (act === t[0] ? "on" : "") + '" onclick="' + (t[0] === "more" ? "moreOpen()" : "MTAB=\'" + t[0] + "\';drawMerchant()") + '"><span class="i">' + t[1] + '</span>' + t[2] + (t[3] ? '<span class="bd">' + t[3] + '</span>' : '') + '</button>').join("") + '</div></nav>');
 }
 function selCat(i){ CAT = CATS[i]; MTAB = "cat"; drawMerchant(); }
 function filterCats(){
@@ -287,20 +290,34 @@ function catPage(){
   const cnt = {}; PRODUCTS.forEach(x => { const n = x.categories ? x.categories.name : ""; cnt[n] = (cnt[n] || 0) + 1; });
   cpOpen(CATS.slice(1).map((n, i) => ({ id: i + 1, name: n, icon: ICON[n] || "📦", n: cnt[n] || 0 })).filter(x => x.n > 0), x => selCat(x.id), "اختر التصنيف");
 }
+let MQ = "";
+function pcard(x){
+  const cat = x.categories ? x.categories.name : "", c = isClr(x), pf = Number(x.suggested_price) - mp(x);
+  return '<div class="card pc click" onclick="productPage(' + x.id + ')"><div class="im"><div class="sq">' + thumb(x, cat) + '</div>' + (c ? '<span class="fb">🔥 خصم ' + clrPct(x) + '%</span>' : '') + (pf > 0 ? '<span class="pf">ربحك ' + money(pf) + '</span>' : '') + '</div><h3>' + esc(x.name) + '</h3><div class="sub">' + esc(cat) + '</div>' +
+  '<div style="margin-top:4px">' + (c ? '<span class="old">' + money(x.regular_price) + '</span> ' : '') + '<span class="nw' + (c ? ' fire' : '') + '">' + money(mp(x)) + '</span> <span class="sub">جملة</span></div><div class="sub">بيع مقترح ' + money(x.suggested_price) + '</div>' +
+  (x.offer_qty ? '<div class="of">🔥 ' + offerTxt(x, true) + '</div>' : '') +
+  (x.stock > 0 ? '<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="flex:2;padding:9px 4px" onclick="event.stopPropagation();cartDlg(' + x.id + ')">🛒 للسلة</button><button class="btn ghost" style="flex:1;padding:9px 2px;font-size:13px" onclick="event.stopPropagation();orderForm(' + x.id + ')">اطلب</button></div>' : '<div class="out" style="margin-top:auto">نفد من المخزون</div>') + '</div>';
+}
+function catList(){
+  const q = normAr(MQ.trim());
+  return PRODUCTS.filter(x => (CAT === "الكل" || (x.categories && x.categories.name === CAT)) && (!q || normAr(x.name + " " + (x.categories ? x.categories.name : "") + " " + (x.description || "")).includes(q)));
+}
+function gridHTML(list){ return list.length ? '<div class="grid">' + list.map(pcard).join("") + '</div>' : '<div class="card"><p class="sub">' + (MQ.trim() ? "ما لقيت منتج بهالاسم." : "ما في منتجات معروضة بعد.") + '</p></div>'; }
+function mSearch(v){ MQ = v; const g = $("cg"); if(g) g.innerHTML = gridHTML(catList()); }
 function catalogHTML(){
-  const list = PRODUCTS.filter(x => CAT === "الكل" || (x.categories && x.categories.name === CAT));
   const cnt = {}; PRODUCTS.forEach(x => { const n = x.categories ? x.categories.name : ""; cnt[n] = (cnt[n] || 0) + 1; });
-  return '<div class="chips"><button class="chip" onclick="catPage()">☰ كل التصنيفات (' + (CATS.length - 1) + ')</button>' +
+  const nOff = PRODUCTS.filter(x => isClr(x) && x.stock > 0).length;
+  return '<div class="msb"><span>🔍</span><input id="mq" type="search" placeholder="ابحث عن منتج..." value="' + esc(MQ) + '" oninput="mSearch(this.value)"></div>' +
+  (nOff ? '<button class="card click" style="display:block;width:100%;margin:12px 0 0;font:inherit;text-align:right;color:inherit;border:1px solid #d6361f" onclick="MTAB=\'off\';drawMerchant()"><b style="color:#d6361f">🔥 عروض وخصومات</b> <span class="sub">· ' + nOff + ' منتج بسعر حرق ←</span></button>' : '') +
+  '<div class="chips"><button class="chip" onclick="catPage()">☰ كل التصنيفات (' + (CATS.length - 1) + ')</button>' +
   (CAT !== "الكل" ? '<button class="chip on" onclick="selCat(0)">' + (ICON[CAT] || "") + ' ' + esc(CAT) + ' ✕</button>' : '<button class="chip on">الكل</button>') +
   CATS.map((x, i) => i && x !== CAT && cnt[x] ? '<button class="chip" onclick="selCat(' + i + ')">' + (ICON[x] || "") + ' ' + esc(x) + '</button>' : "").join("") + '</div>' +
-  (list.length ? '<div class="grid">' + list.map(x => {
-    const cat = x.categories ? x.categories.name : "";
-    return '<div class="card pc click" onclick="productPage(' + x.id + ')"><div class="sq">' + thumb(x, cat) + '</div><h3>' + esc(x.name) + '</h3><div class="sub">' + esc(cat) + '</div>' +
-    '<div class="pr"><span>جملة <b>' + money(mp(x)) + '</b></span><span>بيع <b>' + money(x.suggested_price) + '</b></span></div>' +
-    (x.offer_qty ? '<div class="st g" style="align-self:flex-start;margin-top:4px">🔥 ' + offerTxt(x, true) + '</div>' : '') +
-    '<div class="mg">ربحك ' + money(x.suggested_price - mp(x)) + '</div>' +
-    (x.stock > 0 ? '<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="flex:1;padding:9px 4px" onclick="event.stopPropagation();cartDlg(' + x.id + ')">🛒 للسلة</button><button class="btn ghost" style="flex:1;padding:9px 4px" onclick="event.stopPropagation();orderForm(' + x.id + ')">اطلب الآن</button></div>' : '<div class="out" style="margin-top:auto">نفد من المخزون</div>') + '</div>';
-  }).join("") + '</div>' : '<div class="card"><p class="sub">ما في منتجات معروضة بعد.</p></div>');
+  '<div id="cg">' + gridHTML(catList()) + '</div>';
+}
+function offersHTML(){
+  const list = PRODUCTS.filter(x => isClr(x) && x.stock > 0);
+  return '<div class="card" style="margin-top:12px;background:linear-gradient(135deg,#d6361f,#f2742f);color:#fff;border:0"><b style="font-size:18px">🔥 عروض وخصومات</b><div style="font-size:13px;opacity:.95;margin-top:2px">منتجات بسعر حرق للتجار. العرض ينتهي لما تخلص الكمية أو لما تسحبه الإدارة.</div></div>' +
+  (list.length ? '<div class="grid" style="margin-top:12px">' + list.map(pcard).join("") + '</div>' : '<div class="card"><p class="sub">ما في عروض حالياً. رجّع شوف بعد شوي.</p></div>');
 }
 let GU = [];
 function setImg(i){
@@ -312,7 +329,7 @@ function detailCard(x, foot, sup){
   return '<div class="card" style="margin-top:12px"><div class="sq" id="gm" style="font-size:90px">' + (GU.length ? '<img src="' + esc(GU[0]) + '" alt="' + esc(x.name) + '">' : (ICON[cat] || "📦")) + '</div>' +
   (GU.length > 1 ? '<div class="thumbs">' + GU.map((u, i) => '<button class="tb ' + (i ? "" : "on") + '" onclick="setImg(' + i + ')" aria-label="صورة ' + (i + 1) + '"><img src="' + esc(u) + '" alt=""></button>').join("") + '</div>' : '') +
   '<h1 style="margin:10px 0 2px">' + esc(x.name) + '</h1><div class="sub">' + esc(cat) + '</div>' +
-  '<div class="pr" style="font-size:15px;margin-top:10px"><span>' + (sup ? "سعر القطعة" : "سعر الجملة") + ' <b>' + money(sup ? x.wholesale_price : mp(x)) + '</b></span>' + (sup ? '' : '<span>بيع مقترح <b>' + money(x.suggested_price) + '</b></span>') + '</div>' +
+  (!sup && isClr(x) ? '<div class="st" style="background:#d6361f;color:#fff;border:0;margin-top:10px">🔥 عرض حرق: خصم ' + clrPct(x) + '%</div>' : '') + '<div class="pr" style="font-size:15px;margin-top:10px"><span>' + (sup ? "سعر القطعة" : "سعر الجملة") + ' ' + (!sup && isClr(x) ? '<span class="old">' + money(x.regular_price) + '</span> ' : '') + '<b>' + money(sup ? x.wholesale_price : mp(x)) + '</b></span>' + (sup ? '' : '<span>بيع مقترح <b>' + money(x.suggested_price) + '</b></span>') + '</div>' +
   (x.offer_qty ? '<div class="card" style="background:var(--bg);margin:8px 0"><b>🔥 ' + offerTxt(x, !sup) + '</b><div class="sub">يعني ' + money(Math.round((sup ? supTotal(x, x.offer_qty) / x.offer_qty : whUnit(x, x.offer_qty)) * 100) / 100) + ' للقطعة بدل ' + money(sup ? x.wholesale_price : mp(x)) + '</div></div>' : '') +
   (sup ? '' : '<div class="mg" style="margin:6px 0">ربح التاجر ' + money(x.suggested_price - mp(x)) + ' للقطعة</div>') + '<div class="sub">المتوفر: ' + x.stock + ' قطعة</div>' +
   '<h2 style="margin:16px 0 0">وصف المنتج</h2><p class="desc">' + (x.description ? esc(x.description) : "ما في وصف لهذا المنتج.") + '</p>' + foot + '</div>';

@@ -260,4 +260,52 @@ function themeOpen(){
 function themePick(id){ applyTheme(id); themeOpen(); }
 applyTheme(curTheme());
 
+// ===== من نحن + معلومات التواصل + عروض الحرق =====
+let INFO = {};
+const INFO_CH = [["whatsapp", "واتساب", "💬", "رقم الواتساب (مثال 0591234567)"], ["phone", "اتصال هاتفي", "📞", "رقم الهاتف"], ["facebook", "فيسبوك", "📘", "رابط الصفحة أو اسمها"], ["instagram", "إنستغرام", "📸", "اسم الحساب أو الرابط"], ["tiktok", "تيك توك", "🎵", "اسم الحساب أو الرابط"], ["youtube", "يوتيوب", "▶️", "رابط القناة أو @اسمها"], ["email", "الإيميل", "✉️", "الإيميل"], ["telegram", "تلغرام", "✈️", "اسم المستخدم أو الرابط"]];
+async function loadInfo(){
+  try{ const { data } = await sb.from("site_info").select("key,value"); INFO = {}; (data || []).forEach(r => { INFO[r.key] = r.value || ""; }); }catch(e){}
+}
+function infoLink(k, v){
+  v = String(v || "").trim(); if(!v) return "";
+  const web = (u, pre) => /^https?:\/\//i.test(u) ? u : /^[a-z][a-z0-9+.-]*:/i.test(u) ? "" : pre + u.replace(/^@/, "").replace(/^\/+/, "");
+  const dg = v.replace(/[^\d+]/g, "");
+  if(k === "whatsapp"){ const n = dg.replace(/^\+/, "").replace(/^00/, "").replace(/^0/, "972"); return /^\d{8,15}$/.test(n) ? "https://wa.me/" + n : web(v, "https://"); }
+  if(k === "phone") return dg ? "tel:" + dg : "";
+  if(k === "email") return /^\S+@\S+$/.test(v) ? "mailto:" + v : "";
+  if(k === "facebook") return web(v, "https://facebook.com/");
+  if(k === "instagram") return web(v, "https://instagram.com/");
+  if(k === "tiktok") return web(v, "https://tiktok.com/@");
+  if(k === "youtube") return /^@/.test(v) ? "https://youtube.com/" + v : web(v, "https://youtube.com/@");
+  if(k === "telegram") return web(v, "https://t.me/");
+  return "";
+}
+async function aboutOpen(){
+  let o = document.getElementById("abt"); if(o) o.remove();
+  o = document.createElement("div"); o.id = "abt"; o.style.cssText = "position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
+  o.onclick = e => { if(e.target === o) o.remove(); };
+  o.innerHTML = '<div style="background:var(--sf);color:var(--ink);width:100%;max-width:520px;max-height:86vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px 26px;direction:rtl"><p class="sub">...</p></div>';
+  document.body.appendChild(o);
+  await loadInfo();
+  const ch = INFO_CH.map(c => { const u = infoLink(c[0], INFO[c[0]]); return u ? '<a class="ab" href="' + esc(u) + '" target="_blank" rel="noopener"><span style="font-size:22px">' + c[2] + '</span><b>' + c[1] + '</b></a>' : ""; }).join("");
+  o.firstChild.innerHTML = '<div class="row"><b style="font-size:18px">ℹ️ من نحن</b><button class="btn ghost" style="padding:4px 12px" onclick="document.getElementById(\'abt\').remove()">✕</button></div>' +
+    '<div style="text-align:center;margin:14px 0 6px;background:var(--hb,#101614);border-radius:14px;padding:16px">' + logoSvg(40) + '</div>' +
+    '<p class="desc" style="margin:10px 0">' + (INFO.about ? esc(INFO.about).replace(/\n/g, "<br>") : "Depolee: مخزن إلكتروني للتجار. بتختار المنتجات وبتبيعها بمنصاتك، ونحن بنوصّلها للزبون وبنحصّل الثمن وبننزّل لك أرباحك.") + '</p>' +
+    '<h2 style="margin:14px 0 8px">تواصل معنا</h2>' + (ch ? '<div class="abg">' + ch + '</div>' : '<p class="sub">وسائل التواصل بتنضاف قريباً.</p>');
+}
+// عرض الحرق: سعر مخفّض للتاجر يحدده الإدارة
+const isClr = x => !!x.clearance && x.regular_price != null && Number(x.regular_price) > mp(x);
+const clrPct = x => Math.round((1 - mp(x) / Number(x.regular_price)) * 100);
+function moreOpen(){
+  let o = document.getElementById("mor"); if(o) o.remove();
+  o = document.createElement("div"); o.id = "mor"; o.style.cssText = "position:fixed;inset:0;z-index:8000;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center";
+  o.onclick = e => { if(e.target === o) o.remove(); };
+  const n = ORDERS.filter(x => x.status === "shipping").length;
+  const it = [["shp", "🚚", "التوصيل" + (n ? " (" + n + ")" : "")], ["pro", "💰", "الأرباح"], ["help", "❓", "كيف تشتغل"]].map(t => '<button class="ab" onclick="document.getElementById(\'mor\').remove();MTAB=\'' + t[0] + '\';drawMerchant()"><span style="font-size:22px">' + t[1] + '</span><b>' + t[2] + '</b></button>').join("") +
+    '<button class="ab" onclick="document.getElementById(\'mor\').remove();aboutOpen()"><span style="font-size:22px">ℹ️</span><b>من نحن</b></button>' +
+    '<button class="ab" onclick="document.getElementById(\'mor\').remove();PLANNOTE=\'\';planView()"><span style="font-size:22px">💳</span><b>' + (SUB.plans.is_trial ? "اختر باقة" : "تغيير الباقة") + '</b></button>';
+  o.innerHTML = '<div style="background:var(--sf);color:var(--ink);width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:16px 16px 84px;direction:rtl"><div class="row"><b style="font-size:17px">المزيد</b><button class="btn ghost" style="padding:4px 12px" onclick="document.getElementById(\'mor\').remove()">✕</button></div><div class="abg" style="margin-top:12px">' + it + '</div></div>';
+  document.body.appendChild(o);
+}
+
 window.__pc = 1;

@@ -245,6 +245,7 @@ async function adminView(){
   const SET = {}; (st.data || []).forEach(x => { SET[x.key] = Number(x.value); });
   AD = { orders: o.data || [], allp: p.data || [], pending: (p.data || []).filter(x => x.status === "pending"), couriers: c.data || [], ledger: l.data || [], profiles: pf.data || [], rets: rt.error ? [] : (rt.data || []), set: SET, bal: bl.error ? null : (bl.data || []), pays: py.error ? [] : (py.data || []), v7: !rt.error && !bl.error };
   const cr = await loadCats(true); AD.cats = cr.data || [];
+  await loadInfo();
   drawAdmin();
 }
 function drawAdmin(){
@@ -308,7 +309,7 @@ function aProductPage(id){
     '<p class="sub">زيد عليه ربح المنصة والشحن والتوصيل إذا بدك، وهذا هو السعر النهائي للتاجر.</p>' +
     '<label for="am" style="margin-top:0">السعر النهائي للتاجر (₪)</label><input id="am" type="number" min="' + p.wholesale_price + '" inputmode="numeric" step="1" value="' + mp(p) + '">' +
     '<label for="ap">سعر البيع المقترح للزبون (₪)</label><input id="ap" type="number" min="' + p.wholesale_price + '" inputmode="numeric" step="1" value="' + (Number(p.suggested_price) > mp(p) ? p.suggested_price : "") + '"><div class="out" id="err"></div><div class="row" style="margin-top:10px">' +
-    (p.status === "pending" ? '<button class="btn" onclick="aApprove(' + p.id + ')">حفظ الأسعار وموافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button>' : '<button class="btn" onclick="aSetPrice(' + p.id + ')">حفظ الأسعار</button>') + '</div></div>');
+    (p.status === "pending" ? '<button class="btn" onclick="aApprove(' + p.id + ')">حفظ الأسعار وموافقة</button><button class="btn ghost" onclick="aReview(' + p.id + ',false)">رفض</button>' : '<button class="btn" onclick="aSetPrice(' + p.id + ')">حفظ الأسعار</button>') + '</div></div>' + aClearCard(p));
 }
 function aOrderPage(id){
   const o = AD.orders.find(x => x.id === id); if(!o) return "";
@@ -350,10 +351,41 @@ const SETLAB = [
   ["المستويات (عدد القطع، تراكمي)", [["tier_bronze", "برونزي من"], ["tier_silver", "فضي من"], ["tier_gold", "ذهبي من"], ["tier_diamond", "ألماسي من"], ["tier_elite", "النخبة من"]]],
   ["الإرجاع", [["return_window_days", "مدة طلب الإرجاع/التبديل بعد التسليم (أيام)"]]]
 ];
+function aClearCard(p){
+  if(p.status !== "approved") return "";
+  const on = isClr(p);
+  return '<div class="card" style="background:var(--bg);margin:12px 0 0"><b>🔥 عرض حرق (للتجار)</b>' +
+    (on ? '<p class="sub">العرض شغّال: السعر العادي <b>' + money(p.regular_price) + '</b> ← سعر الحرق <b>' + money(mp(p)) + '</b> (خصم ' + clrPct(p) + '%). حساب المورد ما بيتغير والمنصة بتتحمل الفرق من هامشها.</p>' :
+      '<p class="sub">حدد سعراً مخفّضاً للتاجر وبيظهر المنتج بتبويب "عروض" عند كل التجار. سعر المورد: ' + money(p.wholesale_price) + ' · السعر العادي للتاجر: ' + money(mp(p)) + '. بدون حدود زمنية أو كمية.</p>' +
+      '<label for="clp" style="margin-top:0">سعر الحرق للتاجر (₪)</label><input id="clp" type="number" inputmode="numeric" step="1" min="' + Math.ceil(p.wholesale_price) + '" max="' + (Math.ceil(mp(p)) - 1) + '">') +
+    '<div class="out" id="errc2"></div><div class="row" style="margin-top:10px">' + (on ? '<button class="btn ghost" onclick="aClear(' + p.id + ',false)">إلغاء العرض ورجوع السعر العادي</button>' : '<button class="btn" onclick="aClear(' + p.id + ',true)">تفعيل عرض الحرق</button>') + '</div></div>';
+}
+async function aClear(id, on){
+  const e = $("errc2"); if(e) e.textContent = "";
+  let v = null;
+  if(on){ v = RI($("clp").value); if(!(v > 0)){ e.textContent = "اكتب سعر الحرق."; return; } }
+  const { error } = await sb.rpc("admin_set_clearance", { p_id: id, p_price: v, p_on: on });
+  if(error){ if(e) e.textContent = error.message + (/admin_set_clearance/.test(error.message) ? " — نفّذ ملف phase24.sql بـSupabase أولاً." : ""); return; }
+  adminView();
+}
+function aInfoCard(){
+  return '<div class="card" style="margin-top:12px"><b>ℹ️ من نحن ووسائل التواصل</b><p class="sub">بتظهر لكل التجار والموردين وبصفحة الدخول. اترك الخانة فاضية لإخفاء الوسيلة.</p>' +
+    '<label for="inf_about" style="margin-top:0">نبذة عن المنصة</label><textarea id="inf_about" rows="3">' + esc(INFO.about || "") + '</textarea>' +
+    INFO_CH.map(c => '<label for="inf_' + c[0] + '">' + c[2] + ' ' + c[1] + '</label><input id="inf_' + c[0] + '" dir="ltr" value="' + esc(INFO[c[0]] || "") + '" placeholder="' + c[3] + '">').join("") +
+    '<div class="out" id="erri"></div><button class="btn full" style="margin-top:12px" onclick="aSaveInfo()">حفظ</button></div>';
+}
+async function aSaveInfo(){
+  const keys = ["about"].concat(INFO_CH.map(c => c[0]));
+  const rows = keys.map(k => ({ key: k, value: ($("inf_" + k).value || "").trim() }));
+  const { error } = await sb.from("site_info").upsert(rows);
+  if(error) return $("erri").textContent = error.message + (/site_info/.test(error.message) ? " — نفّذ ملف phase24.sql بـSupabase أولاً." : "");
+  alert("تم الحفظ."); adminView();
+}
 function aSettings(){
   let h = '<div class="card" style="margin-top:12px"><b>الإعدادات</b><p class="sub">التغييرات بتنطبق على الطلبات الجديدة. الطلبات اللي انسجلت قبل ما بتتغير.</p>';
   SETLAB.forEach(g => { h += '<h2 style="margin:14px 0 0">' + g[0] + '</h2>' + g[1].map(k => '<label for="set_' + k[0] + '">' + k[1] + '</label><input id="set_' + k[0] + '" type="number" min="0" step="any" inputmode="decimal" value="' + (AD.set[k[0]] == null ? "" : AD.set[k[0]]) + '">').join(""); });
   h += '<div class="out" id="errs"></div><button class="btn full" style="margin-top:12px" onclick="aSaveSettings()">حفظ الإعدادات</button></div>';
+  h += aInfoCard();
   h += '<div class="card"><b>💾 نسخة احتياطية</b><p class="sub">بتنزّل كل البيانات (حسابات، منتجات، طلبات، قيود مالية...) بملف واحد. اعملها كل أسبوع، واحفظ الملف بمكان آمن (Google Drive مثلاً). الصور الفعلية بتضل بالتخزين، والملف بيحتوي روابطها.</p><button class="btn full" id="bkb" onclick="aBackup()">تنزيل نسخة احتياطية الآن</button><div class="sub" id="bkm" style="margin-top:8px"></div></div>';
   h += '<div class="card" style="margin-top:12px"><b>التصنيفات (' + (AD.cats || []).length + ')</b>' + (AD.cats || []).map(c => '<details style="border-top:1px solid var(--ln);margin-top:8px;padding-top:8px"><summary style="cursor:pointer;font-weight:500;list-style:none">' + esc(c.icon || "🙂") + ' ' + esc(c.name) + ' <span class="sub">▾</span></summary><div class="row" style="gap:6px;margin-top:8px"><input id="ci' + c.id + '" value="' + esc(c.icon || "") + '" style="width:60px;text-align:center" placeholder="🙂"><input id="cn' + c.id + '" value="' + esc(c.name) + '"><button class="btn ghost" style="padding:6px 12px" onclick="aSaveCat(' + c.id + ')">حفظ</button></div></details>').join("") +
     '<h2 style="margin:16px 0 0">إضافة تصنيف جديد</h2><div class="row" style="gap:6px;margin-top:8px"><input id="cia" style="width:60px;text-align:center" placeholder="🙂"><input id="cna" placeholder="اسم التصنيف"><button class="btn" style="padding:6px 14px" onclick="aSaveCat(null)">إضافة</button></div><div class="out" id="errc"></div></div>';
@@ -458,6 +490,7 @@ async function aTiers(){
   alert("تم تحديث المستويات. عدد الحسابات اللي تغيّر مستواها: " + data); adminView();
 }
 async function aSetPrice(id, quiet){
+  { const cp = AD.allp.find(x => x.id === id); if(cp && isClr(cp)){ setErr("المنتج عليه عرض حرق. ألغِ العرض أولاً بعدين عدّل الأسعار."); return false; } }
   const m = RI($("am").value), v = RI($("ap").value); if(!(m > 0) || !(v > 0)){ setErr("اكتب سعر التاجر وسعر البيع المقترح."); return false; }
   const { error } = await sb.rpc("admin_set_prices", { p_id: id, p_merchant: m, p_suggested: v });
   if(error){ setErr(error.message + (/admin_set_prices/.test(error.message) ? " — نفّذ ملف phase10.sql بـSupabase أولاً." : "")); return false; }
@@ -471,7 +504,7 @@ const tmo = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(
 
 async function aBackup(){
   const b = $("bkb"), m = $("bkm"); b.disabled = true;
-  const tabs = ["profiles","categories","products","product_images","plans","subscriptions","settings","couriers","orders","order_items","returns","ledger","payouts","notifications"];
+  const tabs = ["profiles","categories","products","product_images","plans","subscriptions","settings","couriers","orders","order_items","returns","ledger","payouts","notifications","site_info"];
   const out = { app: "Depolee", created_at: new Date().toISOString(), tables: {}, counts: {} }; const bad = [];
   try{
     for(const t of tabs){
