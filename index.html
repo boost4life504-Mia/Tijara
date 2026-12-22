@@ -56,7 +56,10 @@ input,select,textarea{font:inherit;padding:10px;border:1px solid var(--ln);borde
 .bnav>div{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
 .bnav button{position:relative;background:none;border:0;font:inherit;color:var(--mut);padding:8px 2px 7px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px}
 .bnav button span.i{font-size:21px;line-height:1.2}
-.bnav button.on{color:var(--pri);font-weight:700}
+.bnav button.on{color:var(--pri)!important;font-weight:700;background:none!important;border:0!important}
+.bnav button.on::after{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:var(--pri)}
+.stk{position:fixed;bottom:0;left:0;right:0;z-index:7000;background:var(--sf);border-top:1px solid var(--ln);box-shadow:0 -4px 16px rgba(0,0,0,.08);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0))}
+.stk>div{max-width:520px;margin:0 auto;display:flex;gap:8px}
 .bnav .bd{position:absolute;top:2px;right:calc(50% - 22px);background:var(--bad);color:#fff;border-radius:99px;font-size:10px;min-width:16px;height:16px;line-height:16px;padding:0 4px;text-align:center}
 .msb{position:relative;margin:12px 0 0}
 .msb input{padding-right:40px;border-radius:99px}

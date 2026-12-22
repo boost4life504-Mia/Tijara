@@ -336,8 +336,11 @@ function detailCard(x, foot, sup){
 }
 function productPage(id){
   const x = PRODUCTS.find(p => p.id === id); if(!x) return;
-  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawMerchant()">رجوع للكتالوج</button></div>' +
-  detailCard(x, x.stock > 0 ? '<button class="btn full" style="margin-top:14px" onclick="cartDlg(' + x.id + ')">🛒 أضف للسلة</button><button class="btn ghost full" style="margin-top:8px" onclick="orderForm(' + x.id + ')">اطلب الآن (بدون سلة)</button>' : '<div class="out">نفد من المخزون</div>') + '</div>');
+  const pf = Number(x.suggested_price) - mp(x);
+  show(hdr() + '<div class="wrap narrow" style="padding-bottom:100px"><div style="margin-top:14px"><button class="btn ghost" onclick="drawMerchant()">‹ رجوع للكتالوج</button></div>' +
+  (pf > 0 ? '<div class="card" style="margin-top:12px;background:var(--okbg);border:0"><div class="row"><span>ربحك من كل قطعة إذا بعت بالسعر المقترح</span><b class="mg" style="font-size:20px">' + money(pf) + '</b></div></div>' : '') +
+  detailCard(x, x.stock > 0 ? '' : '<div class="out">نفد من المخزون</div>') + '</div>' +
+  (x.stock > 0 ? '<div class="stk"><div><button class="btn" style="flex:2" onclick="cartDlg(' + x.id + ')">🛒 أضف للسلة</button><button class="btn ghost" style="flex:1" onclick="orderForm(' + x.id + ')">اطلب الآن</button></div></div>' : ''));
 }
 function orderForm(id){
   CUR = PRODUCTS.find(x => x.id === id); if(!CUR) return;
