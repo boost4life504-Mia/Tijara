@@ -423,7 +423,7 @@ async function aRejectRet(id){
   const { error } = await sb.rpc("reject_return", { r_id: id, p_note: n }); if(error) return alert(error.message); adminView();
 }
 function aAccounts(){
-  const nm = id => { const p = AD.profiles.find(x => x.id === id); return p ? (p.business_name || p.full_name) : "—"; };
+  const nm = id => { const p = AD.profiles.find(x => x.id === id); return p ? (p.business_name || p.full_name || p.phone || "بدون اسم") : "—"; };
   const cn = id => { const c = AD.couriers.find(x => x.id === id); return c ? c.name : "—"; };
   const pe = lsum("platform_exit"), pd = lsum("platform_delivery"), pm = lsum("platform_markup");
   let h = '<div class="card" style="margin-top:12px"><b>ربح المنصة</b><div class="row"><span>ربح الخروج (البيع)</span><b>' + money(pe) + '</b></div><div class="row"><span>ربح التوصيل</span><b>' + money(pd) + '</b></div><div class="row"><span>ربح فوق سعر المورد (10%+)</span><b>' + money(pm) + '</b></div><div class="row"><span>المجموع</span><b class="mg">' + money(pe + pd + pm) + '</b></div>' +
