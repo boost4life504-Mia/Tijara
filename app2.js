@@ -23,7 +23,7 @@ function drawSupplier(){
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = 0;
   const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
   const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["shp", "🚚 التوصيل"], ["ear", "المستحقات"], ["help", "❓ كيف تشتغل"]];
-  show(hdr() + '<div class="wrap"><div style="margin-top:14px"><span class="st g">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + '</span>' + planBtn() + ' <span class="st">منتجاتك: ' + used + ' من ' + (lim || "غير محدود") + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span></div>' +
+  show(hdr() + '<div class="wrap"><div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="st g">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + '</span>' + planBtn() + ' <span class="st">منتجاتك: ' + used + ' من ' + (lim || "غير محدود") + '</span> <span class="st">مستواك: ' + (TIER[ME.tier] || ME.tier) + '</span></div>' +
     '<div class="tabs">' + T.map(t => '<button class="' + (STAB === t[0] ? "on" : "") + '" onclick="STAB=\'' + t[0] + '\';drawSupplier()">' + t[1] + '</button>').join("") + '</div>' +
     (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : STAB === "shp" ? supShip() : STAB === "help" ? helpS() : supEarn()) + '</div>');
 }
@@ -276,7 +276,7 @@ function aOrderCard(o, full){
     if(o.status === "new") act = '<span class="sub">بانتظار تأكيد التاجر</span>';
     else if(o.status === "confirmed" && o.order_items.some(i => i.prep !== "ready")) act = '<div class="st">بانتظار المورد يأكّد جهوزية البضاعة</div>';
     else if(o.status === "confirmed") act = '<div class="st g" style="margin-bottom:8px">المورد جهّز البضاعة ✅</div><div class="two"><div><label for="co' + o.id + '">شركة التوصيل</label><select id="co' + o.id + '"><option value="">اختر</option>' + AD.couriers.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></div><div><label for="tr' + o.id + '">رقم التتبع (اختياري)</label><input id="tr' + o.id + '"></div></div>' + shipFields(o) + '<button class="btn full" onclick="aShip(' + o.id + ')">تسليم لشركة التوصيل</button>';
-    else if(o.status === "shipping") act = '<button class="btn full" onclick="aDeliver(' + o.id + ')">تم التسليم للزبون</button>';
+    else if(o.status === "shipping") act = (full ? '<div class="card" style="background:var(--bg);margin:10px 0"><b>تعديل تفاصيل التوصيل (السائق والموعد)</b>' + shipFields(o) + '<div class="out" id="err' + o.id + '"></div><button class="btn full" style="margin-top:8px" onclick="aSaveShip(' + o.id + ')">حفظ التفاصيل</button></div>' : '') + '<button class="btn full" onclick="aDeliver(' + o.id + ')">تم التسليم للزبون</button>';
     else if(o.status === "delivered") act = o.cod_received ? '<span class="st g">تمت التسوية</span>' : '<button class="btn full" onclick="aSettle(' + o.id + ')">تأكيد استلام ' + money(tot) + ' من شركة التوصيل</button>';
     const co = AD.couriers.find(c => c.id === o.courier_id);
     return '<div class="card" style="margin-top:12px">' + (full ? '' : '<div style="cursor:pointer" onclick="AOPEN={t:\'o\',id:' + o.id + '};drawAdmin()">') + '<div class="row"><b>#' + o.id + ' · ' + esc(m) + '</b><span class="st ' + (o.status === "delivered" ? "g" : "") + '">' + OST[o.status] + '</span></div>' +
