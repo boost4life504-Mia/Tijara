@@ -20,12 +20,13 @@ async function supplierView(){
   drawSupplier();
 }
 function drawSupplier(){
+  PG = null;
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = 0;
   const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
   const T = [["prd", "منتجاتي (" + SP.length + ")"], ["ord", "الطلبات الواردة"], ["shp", "🚚 التوصيل"], ["ear", "المستحقات"], ["help", "❓ كيف تشتغل"]];
   show(hdr() + '<div class="wrap" style="padding-bottom:100px"><div class="sub" style="margin:12px 0 0">' + (SUB.plans.is_trial ? "تجربة مجانية" : "باقة " + esc(SUB.plans.name)) + ' · منتجاتك ' + used + ' من ' + (lim || "غير محدود") + ' · مستواك: ' + (TIER[ME.tier] || ME.tier) + planBtn() + '</div>' +
-    '<div class="tabs">' + T.map(t => '<button class="' + (STAB === t[0] ? "on" : "") + '" onclick="STAB=\'' + t[0] + '\';drawSupplier()">' + t[1] + '</button>').join("") + '</div>' +
-    (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : STAB === "shp" ? supShip() : STAB === "help" ? helpS() : supEarn()) + '</div>');
+    (STAB === "prd" ? supProducts() : STAB === "ord" ? supOrders() : STAB === "shp" ? supShip() : STAB === "help" ? helpS() : supEarn()) + '</div>' +
+    bnavHTML([["prd", "🏠", "منتجاتي", 0, "STAB='prd';drawSupplier()"], ["ord", "📦", "الطلبات", SO.filter(o => o.status === "new").length, "STAB='ord';drawSupplier()"], ["shp", "🚚", "التوصيل", 0, "STAB='shp';drawSupplier()"], ["ear", "💰", "المستحقات", 0, "STAB='ear';drawSupplier()"], ["more", "☰", "المزيد", 0, "supMore()"]], ["help"].includes(STAB) ? "more" : STAB));
 }
 let ADEDIT = false;
 function addrCard(){
@@ -40,6 +41,7 @@ async function saveAddr(){
   if(error) return $("err2").textContent = error.message + (/address/.test(error.message) ? " — نفّذ ملف phase16.sql بـSupabase أولاً." : "");
   ME.address = v; ADEDIT = false; $("addrw").innerHTML = addrCard(); toast("✅ انحفظ العنوان");
 }
+function supMore(){ moreSheet([["❓", "كيف تشتغل", "STAB='help';drawSupplier()"], ["ℹ️", "من نحن", "aboutOpen()"], ["💳", SUB.plans.is_trial ? "اختر باقة" : "تغيير الباقة", "PLANNOTE='';planView()"]]); }
 function supCard(x){
   const cn = x.categories ? x.categories.name : "";
   const bd = x.status === "pending" ? '<span class="fb" style="background:var(--acc)">بانتظار الموافقة</span>' : x.status === "rejected" ? '<span class="fb" style="background:var(--bad)">مرفوض</span>' : (x.stock > 0 ? '<span class="fb" style="background:var(--ok)">معروض</span>' : '<span class="fb" style="background:var(--bad)">نفد</span>');
@@ -71,12 +73,13 @@ function accSum(){
   set(5, v("sd") ? "✓" : "");
 }
 function supAdd(){
+  PG = { k: "sadd", f: supAdd };
   if(!(ME.address && ME.address.trim())){ alert("لازم تحفظ عنوان استلام البضاعة أولاً (بأول الصفحة)."); return; }
   const lim = SUB.plans.product_limit, used = SP.filter(x => x.status !== "rejected").length;
   if(lim && used >= lim){ PLANNOTE = "وصلت للحد الأقصى لمنتجات باقتك (" + lim + ")."; return planView(); }
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = 0;
   const sec = (i, t, body, last) => '<div class="card" style="margin-top:10px;padding:0"><button type="button" class="acch" onclick="accGo(' + i + ')"><span class="accn">' + i + '</span><b>' + t + '</b><span class="sub accs" id="accs' + i + '"></span><span class="sub" id="accc' + i + '">▾</span></button><div class="accb" id="accb' + i + '" hidden>' + body + (last ? '' : '<button type="button" class="btn ghost full" style="margin-top:12px" onclick="accGo(' + (i + 1) + ',true)">التالي ←</button>') + '</div></div>';
-  show(hdr() + '<div class="wrap narrow" id="sadd" style="padding-bottom:110px"><div style="margin-top:14px"><button class="btn ghost" onclick="drawSupplier()">‹ رجوع لمنتجاتي</button></div><h1 style="margin:10px 0 0">منتج جديد</h1>' +
+  show(hdr() + '<div class="wrap narrow" id="sadd" style="padding-bottom:110px"><div style="margin-top:14px"><button class="btn ghost" onclick="goBack()">‹ رجوع لمنتجاتي</button></div><h1 style="margin:10px 0 0">منتج جديد</h1>' +
     sec(1, "📷 الصور", '<div class="card" style="margin:0 0 12px;background:var(--bg)"><b>✨ تعبئة تلقائية بالذكاء الاصطناعي</b><p class="sub">صوّر المنتج أو اختر صورة، وبنعبّي الاسم والتصنيف والوصف. بتراجعهم وبتعدّل قبل الإرسال.</p>' +
       '<div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="btn" id="aib" onclick="$(\'aic\').click()">📷 تصوير</button><button type="button" class="btn ghost" onclick="$(\'aig\').click()">🖼️ من المعرض</button></div>' +
       '<input id="aic" type="file" accept="image/*" capture="environment" hidden onchange="aiFill(this)"><input id="aig" type="file" accept="image/*" hidden onchange="aiFill(this)"><div class="sub" id="aist"></div></div>' +
@@ -153,15 +156,17 @@ async function addProduct(){
 }
 let EP = null;
 function supProduct(id){
+  PG = { k: "sprod:" + id, f: () => supProduct(id) };
   const x = SP.find(p => p.id === id); if(!x) return;
   const b = x.status === "pending" ? '<span class="st">بانتظار موافقة الإدارة</span>' : x.status === "rejected" ? '<span class="st" style="background:transparent;color:var(--bad);border:1px solid var(--bad)">مرفوض</span>' : '<span class="st g">معروض للتجار</span>';
-  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawSupplier()">رجوع لمنتجاتي</button></div>' +
+  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="goBack()">‹ رجوع لمنتجاتي</button></div>' +
   detailCard(x, '<div class="row" style="margin-top:14px">' + b + '<button class="btn" onclick="supEdit(' + x.id + ')">تعديل المنتج</button></div>', true) + '</div>');
 }
 function supEdit(id){
+  PG = { k: "sedit:" + id, f: () => supEdit(id) };
   const x = SP.find(p => p.id === id); if(!x) return; EP = x; const m = imgs(x);
   PF.forEach(p => URL.revokeObjectURL(p.u)); PF = []; PFBASE = m.length;
-  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="supProduct(' + x.id + ')">رجوع للمنتج</button></div><h1>' + esc(x.name) + '</h1><div class="card">' +
+  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="goBack()">‹ رجوع للمنتج</button></div><h1>' + esc(x.name) + '</h1><div class="card">' +
   '<label for="en">اسم المنتج</label><input id="en" value="' + esc(x.name) + '">' +
   '<label for="ew">سعر القطعة الواحدة (₪)</label><input id="ew" type="number" min="1" inputmode="numeric" step="1" value="' + x.wholesale_price + '">' +
   '<label for="eqs">الكمية المتوفرة</label><input id="eqs" type="number" min="0" max="100" value="' + x.stock + '">' +
@@ -285,12 +290,17 @@ async function adminView(){
   drawAdmin();
 }
 function drawAdmin(){
-  if(AOPEN){ const h = AOPEN.t === "o" ? aOrderPage(AOPEN.id) : aProductPage(AOPEN.id); if(h){ show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="AOPEN=null;drawAdmin()">رجوع</button></div>' + h + '</div>'); return; } AOPEN = null; }
-  const T = [["ov", "نظرة عامة"], ["ord", "الطلبات (" + AD.orders.filter(o => o.status !== "delivered" && o.status !== "cancelled").length + ")"], ["prd", "المنتجات (" + AD.allp.length + ")" + (AD.pending.length ? " · " + AD.pending.length + " جديد" : "")], ["ret", "المرتجعات" + (AD.rets.filter(r => r.status === "review").length ? " (" + AD.rets.filter(r => r.status === "review").length + ")" : "")], ["shp", "🚚 التوصيل (" + AD.orders.filter(o => o.status === "shipping").length + ")"], ["acc", "الحسابات"], ["set", "⚙️ الإعدادات"]];
-  show(hdr() + '<div class="wrap"><div class="tabs">' + T.map(t => '<button class="' + (ATAB === t[0] ? "on" : "") + '" onclick="AOPEN=null;ATAB=\'' + t[0] + '\';drawAdmin()">' + t[1] + '</button>').join("") + '</div>' +
-    (ATAB === "ov" ? aOverview() : ATAB === "ord" ? aOrders() : ATAB === "prd" ? aProducts() : ATAB === "ret" ? aReturns() : ATAB === "shp" ? aShipTab() : ATAB === "set" ? aSettings() : aAccounts()) + '</div>');
+  PG = null;
+  if(AOPEN){ const h = AOPEN.t === "o" ? aOrderPage(AOPEN.id) : aProductPage(AOPEN.id); if(h){ show(hdr() + '<div class="wrap narrow" style="padding-bottom:96px"><div style="margin-top:14px"><button class="btn ghost" onclick="goBack()">‹ رجوع</button></div>' + h + '</div>' + aNav()); return; } AOPEN = null; }
+  show(hdr() + '<div class="wrap" style="padding-bottom:96px">' +
+    (ATAB === "ov" ? aOverview() : ATAB === "ord" ? aOrders() : ATAB === "prd" ? aProducts() : ATAB === "ret" ? aReturns() : ATAB === "shp" ? aShipTab() : ATAB === "set" ? aSettings() : aAccounts()) + '</div>' + aNav());
 }
-const lsum = k => AD.ledger.filter(x => x.kind === k).reduce((a, x) => a + Number(x.amount), 0);
+function aNav(){
+  const nPend = AD.pending.length, nShip = AD.orders.filter(o => o.status === "shipping").length, nRet = AD.rets.filter(r => r.status === "review").length, nOrd = AD.orders.filter(o => o.status !== "delivered" && o.status !== "cancelled").length;
+  const g = k => "AOPEN=null;ATAB='" + k + "';drawAdmin()";
+  return bnavHTML([["ov", "🏠", "نظرة عامة", 0, g("ov")], ["ord", "📦", "الطلبات", nOrd, g("ord")], ["prd", "🛍️", "المنتجات", nPend, g("prd")], ["shp", "🚚", "التوصيل", nShip, g("shp")], ["more", "☰", "المزيد", nRet, "aMore()"]], ["ret", "acc", "set"].includes(ATAB) ? "more" : ATAB);
+}
+function aMore(){ moreSheet([["↩️", "المرتجعات" + (AD.rets.filter(r => r.status === "review").length ? " (" + AD.rets.filter(r => r.status === "review").length + ")" : ""), "AOPEN=null;ATAB='ret';drawAdmin()"], ["👥", "الحسابات", "AOPEN=null;ATAB='acc';drawAdmin()"], ["⚙️", "الإعدادات", "AOPEN=null;ATAB='set';drawAdmin()"], ["ℹ️", "من نحن", "aboutOpen()"]]); }const lsum = k => AD.ledger.filter(x => x.kind === k).reduce((a, x) => a + Number(x.amount), 0);
 function kp(l, v, c){ return '<div class="card kp"><div class="sub">' + l + '</div><div class="v ' + (c || "") + '">' + v + '</div></div>'; }
 function aOverview(){
   const O = AD.orders, n = s => O.filter(o => o.status === s).length, del = O.filter(o => o.status === "delivered");
@@ -323,17 +333,25 @@ function aOrderCard(o, full){
       '<div class="row"><span>المبلغ المطلوب تحصيله</span><b>' + money(tot) + '</b></div>' + (full ? '' : '<div class="sub" style="color:var(--pri)">اضغط لفتح الصفحة الكاملة ←</div></div>') + act + (["new", "confirmed", "shipping"].includes(o.status) ? '<button class="btn ghost full" onclick="editOrder(' + o.id + ',\'a\')">تعديل بيانات الزبون</button><button class="btn ghost full" style="margin-top:8px" onclick="aCancel(' + o.id + ')">إلغاء الطلبية</button>' : '') + '</div>';
   }
 }
+let APF = "all";
 function aProducts(){
   if(!AD.allp.length) return '<div class="card" style="margin-top:12px"><p class="sub">ما في منتجات بعد.</p></div>';
   const bad = 'background:transparent;color:var(--bad);border:1px solid var(--bad)';
   const ord = { pending: 0, approved: 1, rejected: 2 };
-  return AD.allp.slice().sort((a, b) => ord[a.status] - ord[b.status] || b.id - a.id).map(p => {
+  const nClr = AD.allp.filter(isClr).length, nPen = AD.pending.length;
+  let list = AD.allp.slice().sort((a, b) => ord[a.status] - ord[b.status] || b.id - a.id);
+  if(APF === "clr") list = list.filter(isClr); else if(APF === "pen") list = list.filter(p => p.status === "pending");
+  const chip = (k, t) => '<button class="chip' + (APF === k ? " on" : "") + '" onclick="APF=\'' + k + '\';drawAdmin()">' + t + '</button>';
+  return '<div class="chips">' + chip("all", "الكل (" + AD.allp.length + ")") + chip("clr", "🔥 عروض الحرق (" + nClr + ")") + chip("pen", "بانتظار الموافقة (" + nPen + ")") + '</div>' +
+  (list.length ? list.map(p => {
     const b = p.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : p.status === "approved" ? '<span class="st g">موافق عليه</span>' : '<span class="st" style="' + bad + '">مرفوض</span>';
-    return '<div class="card" style="margin-top:12px"><div style="cursor:pointer" onclick="AOPEN={t:\'p\',id:' + p.id + '};drawAdmin()"><div class="row"><b>' + esc(p.name) + '</b>' + b + '</div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div><div class="row"><span>مورد <b>' + money(p.wholesale_price) + '</b> · تاجر <b>' + money(mp(p)) + '</b> · ' + (Number(p.suggested_price) > mp(p) ? 'بيع للزبون <b>' + money(p.suggested_price) + '</b>' : '<b class="mg">لسا ما انحدد سعر البيع للزبون</b>') + ' · مخزون ' + p.stock + '</span></div>' +
+    return '<div class="card" style="margin-top:12px' + (isClr(p) ? ';border-color:#d6361f' : '') + '"><div style="cursor:pointer" onclick="AOPEN={t:\'p\',id:' + p.id + '};drawAdmin()"><div class="row"><b>' + esc(p.name) + '</b>' + b + '</div><div class="sub">' + esc(p.supplier ? p.supplier.business_name : "") + ' · ' + esc(p.categories ? p.categories.name : "") + '</div>' +
+      (isClr(p) ? '<div style="color:#d6361f;font-weight:700;margin-top:4px">🔥 عرض حرق: <span class="old">' + money(p.regular_price) + '</span> ← ' + money(mp(p)) + ' (خصم ' + clrPct(p) + '%)</div>' : '') +
+      '<div class="row"><span>مورد <b>' + money(p.wholesale_price) + '</b> · تاجر <b>' + money(mp(p)) + '</b> · ' + (Number(p.suggested_price) > mp(p) ? 'بيع للزبون <b>' + money(p.suggested_price) + '</b>' : '<b class="mg">لسا ما انحدد سعر البيع للزبون</b>') + ' · مخزون ' + p.stock + '</span></div>' +
       (p.offer_qty ? '<div class="mg">🔥 مورد: ' + offerTxt(p) + ' · تاجر: ' + offerTxt(p, true) + '</div>' : '') +
       (p.description ? '<p class="desc sub">' + esc(p.description).slice(0, 140) + (p.description.length > 140 ? '...' : '') + '</p>' : '') + '<div class="sub" style="color:var(--pri)">اضغط لفتح الصفحة الكاملة ←</div></div>' +
       '</div>';
-  }).join("");
+  }).join("") : '<div class="card" style="margin-top:12px"><p class="sub">ما في منتجات بهالفلتر.</p></div>');
 }
 function aProductPage(id){
   const p = AD.allp.find(x => x.id === id); if(!p) return "";

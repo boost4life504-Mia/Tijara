@@ -298,15 +298,64 @@ async function aboutOpen(){
 const isClr = x => !!x.clearance && x.regular_price != null && Number(x.regular_price) > mp(x);
 const clrPct = x => Math.round((1 - mp(x) / Number(x.regular_price)) * 100);
 function moreOpen(){
+  const n = ORDERS.filter(x => x.status === "shipping").length;
+  moreSheet([["🚚", "التوصيل" + (n ? " (" + n + ")" : ""), "MTAB='shp';drawMerchant()"], ["💰", "الأرباح", "MTAB='pro';drawMerchant()"], ["❓", "كيف تشتغل", "MTAB='help';drawMerchant()"], ["ℹ️", "من نحن", "aboutOpen()"], ["💳", SUB.plans.is_trial ? "اختر باقة" : "تغيير الباقة", "PLANNOTE='';planView()"]]);
+}
+
+// ===== شريط التنقل السفلي (للجميع) + الرئيسية =====
+function bnavHTML(items, act){
+  return '<nav class="bnav"><div>' + items.map(t => '<button class="' + (act === t[0] ? "on" : "") + '" onclick="' + t[4] + '"><span class="i">' + t[1] + '</span>' + t[2] + (t[3] ? '<span class="bd">' + t[3] + '</span>' : '') + '</button>').join("") + '</div></nav>';
+}
+function moreSheet(its){
   let o = document.getElementById("mor"); if(o) o.remove();
   o = document.createElement("div"); o.id = "mor"; o.style.cssText = "position:fixed;inset:0;z-index:8000;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center";
   o.onclick = e => { if(e.target === o) o.remove(); };
-  const n = ORDERS.filter(x => x.status === "shipping").length;
-  const it = [["shp", "🚚", "التوصيل" + (n ? " (" + n + ")" : "")], ["pro", "💰", "الأرباح"], ["help", "❓", "كيف تشتغل"]].map(t => '<button class="ab" onclick="document.getElementById(\'mor\').remove();MTAB=\'' + t[0] + '\';drawMerchant()"><span style="font-size:22px">' + t[1] + '</span><b>' + t[2] + '</b></button>').join("") +
-    '<button class="ab" onclick="document.getElementById(\'mor\').remove();aboutOpen()"><span style="font-size:22px">ℹ️</span><b>من نحن</b></button>' +
-    '<button class="ab" onclick="document.getElementById(\'mor\').remove();PLANNOTE=\'\';planView()"><span style="font-size:22px">💳</span><b>' + (SUB.plans.is_trial ? "اختر باقة" : "تغيير الباقة") + '</b></button>';
-  o.innerHTML = '<div style="background:var(--sf);color:var(--ink);width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:16px 16px 84px;direction:rtl"><div class="row"><b style="font-size:17px">المزيد</b><button class="btn ghost" style="padding:4px 12px" onclick="document.getElementById(\'mor\').remove()">✕</button></div><div class="abg" style="margin-top:12px">' + it + '</div></div>';
+  const b = its.map(t => '<button class="ab" onclick="document.getElementById(\'mor\').remove();' + t[2] + '"><span style="font-size:22px">' + t[0] + '</span><b>' + t[1] + '</b></button>').join("");
+  o.innerHTML = '<div style="background:var(--sf);color:var(--ink);width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:16px 16px 84px;direction:rtl"><div class="row"><b style="font-size:17px">المزيد</b><button class="btn ghost" style="padding:4px 12px" onclick="document.getElementById(\'mor\').remove()">✕</button></div><div class="abg" style="margin-top:12px">' + b + '</div></div>';
   document.body.appendChild(o);
 }
+function goHome(){
+  if(!ME) return;
+  const o = document.getElementById("mor"); if(o) o.remove();
+  if(ME.role === "merchant"){ MTAB = "cat"; CAT = "الكل"; MQ = ""; if(typeof PRODUCTS !== "undefined" && PRODUCTS.length) drawMerchant(); else merchantView(); }
+  else if(ME.role === "supplier"){ STAB = "prd"; if(typeof SP !== "undefined") drawSupplier(); else supplierView(); }
+  else { AOPEN = null; ATAB = "ov"; if(AD && AD.orders) drawAdmin(); else adminView(); }
+}
+
+// ===== زر الرجوع بالهاتف: يرجع للصفحة السابقة، وللخروج لازم ضغطتين =====
+let PG = null, HIST = [], HI = -1, IGN = 0, EXARM = 0, RESTORING = 0;
+function navSnap(){
+  const pk = PG ? PG.k : "";
+  return { sig: [ME.role, MTAB, STAB, ATAB, JSON.stringify(AOPEN), pk].join("|"), role: ME.role, MTAB: MTAB, CAT: CAT, STAB: STAB, ATAB: ATAB, AOPEN: AOPEN, pk: pk, pg: PG ? PG.f : null };
+}
+function navTrack(){
+  if(!ME || RESTORING) return;
+  const s = navSnap();
+  if(HI < 0){ try{ history.replaceState({ g: 1 }, ""); history.pushState({ i: 0 }, ""); }catch(e){} HIST = [s]; HI = 0; return; }
+  if(HIST[HI] && HIST[HI].sig === s.sig){ HIST[HI] = s; return; }
+  HIST.length = HI + 1; HIST.push(s); HI++;
+  try{ history.pushState({ i: HI }, ""); }catch(e){}
+}
+function navReset(){ HIST = []; HI = -1; }
+function navRestore(s){
+  RESTORING = 1;
+  try{
+    MTAB = s.MTAB; CAT = s.CAT; STAB = s.STAB; ATAB = s.ATAB; AOPEN = s.AOPEN; PG = s.pg ? { k: s.pk, f: s.pg } : null;
+    if(s.pg) s.pg(); else if(s.role === "merchant") drawMerchant(); else if(s.role === "supplier") drawSupplier(); else drawAdmin();
+  } finally { RESTORING = 0; }
+}
+function goBack(){ if(HI > 0) history.back(); else goHome(); }
+window.addEventListener("popstate", e => {
+  if(IGN){ IGN--; return; }
+  if(!ME) return;
+  const ov = ["cp", "mor", "abt", "thm", "qd"].map(id => document.getElementById(id)).filter(Boolean);
+  if(ov.length){ ov.forEach(o => o.remove()); IGN = 1; history.go(1); return; }
+  const st = e.state || {};
+  if(st.g){
+    if(Date.now() - EXARM < 2500){ history.back(); return; }
+    EXARM = Date.now(); toast("اضغط رجوع مرة ثانية للخروج"); IGN = 1; history.go(1); return;
+  }
+  if(typeof st.i === "number" && HIST[st.i]){ HI = st.i; navRestore(HIST[st.i]); }
+});
 
 window.__pc = 1;

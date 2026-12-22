@@ -104,7 +104,7 @@ function initLoc(){
     c.addEventListener("blur", () => setTimeout(() => { box.style.display = "none"; setArea(); }, 250));
   });
 }
-function show(h){ $("app").innerHTML = h; window.scrollTo(0,0); initLoc(); }
+function show(h){ $("app").innerHTML = h; window.scrollTo(0,0); initLoc(); if(window.navTrack) navTrack(); }
 async function loadCats(withId){
   let r = await sb.from("categories").select((withId ? "id, " : "") + "name, icon").order("id");
   if(r.error) r = await sb.from("categories").select((withId ? "id, " : "") + "name").order("id");
@@ -115,10 +115,10 @@ function hdr(){
   startNotif();
   const role = ME.role === "admin" ? "👑 الإدارة" : ME.role === "merchant" ? "🛒 تاجر" : "📦 مورد";
   const nm = ME.business_name || ME.full_name || ME.email || "";
-  return '<header><div class="hd"><div style="min-width:0">' + logoSvg(26) + '<div style="height:6px"></div><div class="sub" style="margin:0;overflow-wrap:anywhere"><b style="color:var(--pri)">' + role + '</b>' + (nm ? " · " + esc(nm) : "") + '</div></div><div style="display:flex;gap:6px;align-items:center">' + themeBtn() + '<span id="bellw">' + bellHTML() + '</span><button class="btn ghost" style="padding:5px 14px" onclick="logout()">خروج</button></div></div></header>';
+  return '<header><div class="hd"><div style="min-width:0"><div onclick="goHome()" style="cursor:pointer" role="link" aria-label="الرئيسية">' + logoSvg(26) + '</div>' + '<div style="height:6px"></div><div class="sub" style="margin:0;overflow-wrap:anywhere"><b style="color:var(--pri)">' + role + '</b>' + (nm ? " · " + esc(nm) : "") + '</div></div><div style="display:flex;gap:6px;align-items:center">' + ((typeof PG !== "undefined" && PG) || (typeof AOPEN !== "undefined" && AOPEN) ? '<button class="btn ghost" style="padding:5px 12px" aria-label="رجوع" onclick="goBack()">‹</button>' : '') + '<button class="btn ghost" style="padding:5px 12px" aria-label="الرئيسية" onclick="goHome()">🏠</button>' + themeBtn() + '<span id="bellw">' + bellHTML() + '</span><button class="btn ghost" style="padding:5px 14px" onclick="logout()">خروج</button></div></div></header>';
 }
 function fail(msg){ show('<div class="wrap narrow"><h1>صار خطأ</h1><div class="card"><div class="out">' + esc(msg) + '</div><button class="btn full" onclick="logout()">العودة لتسجيل الدخول</button></div></div>'); }
-async function logout(){ stopNotif(); await sb.auth.signOut({ scope: "local" }); ME = null; SUB = null; TAB = "login"; authView(); }
+async function logout(){ if(window.navReset) navReset(); stopNotif(); await sb.auth.signOut({ scope: "local" }); ME = null; SUB = null; TAB = "login"; authView(); }
 
 // ===== الدخول والتسجيل =====
 function authView(){
@@ -199,6 +199,7 @@ async function enter(){
 let PLANNOTE = "";
 const planBtn = () => ' <button class="chip" onclick="PLANNOTE=\'\';planView()">' + (SUB.plans.is_trial ? "اختر باقة" : "تغيير الباقة") + '</button>';
 async function planView(){
+  PG = { k: "plan", f: planView };
   const { data: plans, error } = await sb.from("plans").select("*").eq("role", ME.role).eq("active", true).order("price");
   if(error) return fail(error.message + (/active/.test(error.message) ? " — نفّذ ملف phase18.sql بـSupabase أولاً." : ""));
   show(hdr() + '<div class="wrap"><div style="margin-top:14px">' + (SUB ? '<button class="btn ghost" onclick="enter()">رجوع</button>' : '') + '</div><h1>اختر باقتك</h1><div class="sub">' + esc(PLANNOTE || (ME.role === "supplier" ? "الباقات حسب عدد المنتجات اللي بدك تعرضها." : "اشتراك شهري واحد للتاجر.")) + '</div><div class="plans" style="margin-top:14px">' +
@@ -257,8 +258,9 @@ async function cancelOrder(id){
   if(await loadOrders()) drawMerchant();
 }
 function returnForm(id){
+  PG = { k: "ret:" + id, f: () => returnForm(id) };
   const o = ORDERS.find(x => x.id === id); if(!o) return;
-  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="drawMerchant()">رجوع</button></div><h1>طلب إرجاع / تبديل #' + id + '</h1><div class="card">' +
+  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="goBack()">‹ رجوع</button></div><h1>طلب إرجاع / تبديل #' + id + '</h1><div class="card">' +
   '<label for="rr">سبب الطلب</label><select id="rr"><option value="product">عيب أو خطأ بالمنتج</option><option value="delivery">خطأ بالتوصيل</option><option value="change_of_mind">تغيير رأي الزبون</option></select>' +
   '<label for="rn">تفاصيل (اختياري)</label><textarea id="rn" rows="4"></textarea>' +
   '<p class="sub">الطرف المخطئ بيتحمّل التكلفة (المورد للأخطاء بالمنتج، وشركة التوصيل لأخطاء التوصيل). تغيير رأي الزبون يعني تبديل فقط، وتكلفة التوصيل على الزبون.</p>' +
@@ -273,6 +275,7 @@ async function submitReturn(id){
 const itemsTotal = o => o.order_items.reduce((a, i) => a + i.sale_price * i.qty, 0);
 const orderProfit = o => o.order_items.reduce((a, i) => a + (i.sale_price - ic(i)) * i.qty, 0);
 function drawMerchant(){
+  PG = null;
   const d = new Date(SUB.free_until), free = d > new Date() ? " · مجاني حتى " + d.getDate() + "/" + (d.getMonth() + 1) : "";
   const nOff = PRODUCTS.filter(x => isClr(x) && x.stock > 0).length, nShip = ORDERS.filter(o => o.status === "shipping").length;
   const NAV = [["cat", "🏠", "الكتالوج", 0], ["off", "🔥", "عروض", nOff], ["cart", "🛒", "السلة", CART.length], ["ord", "📦", "طلباتي", nShip], ["more", "☰", "المزيد", 0]];
@@ -335,16 +338,18 @@ function detailCard(x, foot, sup){
   '<h2 style="margin:16px 0 0">وصف المنتج</h2><p class="desc">' + (x.description ? esc(x.description) : "ما في وصف لهذا المنتج.") + '</p>' + foot + '</div>';
 }
 function productPage(id){
+  PG = { k: "prod:" + id, f: () => productPage(id) };
   const x = PRODUCTS.find(p => p.id === id); if(!x) return;
   const pf = Number(x.suggested_price) - mp(x);
-  show(hdr() + '<div class="wrap narrow" style="padding-bottom:100px"><div style="margin-top:14px"><button class="btn ghost" onclick="drawMerchant()">‹ رجوع للكتالوج</button></div>' +
+  show(hdr() + '<div class="wrap narrow" style="padding-bottom:100px"><div style="margin-top:14px"><button class="btn ghost" onclick="goBack()">‹ رجوع للكتالوج</button></div>' +
   (pf > 0 ? '<div class="card" style="margin-top:12px;background:var(--okbg);border:0"><div class="row"><span>ربحك من كل قطعة إذا بعت بالسعر المقترح</span><b class="mg" style="font-size:20px">' + money(pf) + '</b></div></div>' : '') +
   detailCard(x, x.stock > 0 ? '' : '<div class="out">نفد من المخزون</div>') + '</div>' +
   (x.stock > 0 ? '<div class="stk"><div><button class="btn" style="flex:2" onclick="cartDlg(' + x.id + ')">🛒 أضف للسلة</button><button class="btn ghost" style="flex:1" onclick="orderForm(' + x.id + ')">اطلب الآن</button></div></div>' : ''));
 }
 function orderForm(id){
+  PG = { k: "ordf:" + id, f: () => orderForm(id) };
   CUR = PRODUCTS.find(x => x.id === id); if(!CUR) return;
-  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="productPage(' + CUR.id + ')">رجوع للمنتج</button></div><h1>طلبية: ' + esc(CUR.name) + '</h1>' +
+  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="goBack()">‹ رجوع للمنتج</button></div><h1>طلبية: ' + esc(CUR.name) + '</h1>' +
   '<div class="card"><div class="two"><div><label for="cn">اسم الزبون</label><input id="cn"></div><div><label for="cp">جوال الزبون</label><input id="cp" type="tel" inputmode="tel"></div>' +
   '<div><label for="ca">المنطقة</label><select id="ca" onchange="upd()"><option value="west_bank">الضفة الغربية</option><option value="israel">الداخل</option></select></div><div><label for="cc">المدينة</label><input id="cc"></div></div>' +
   '<label for="cad">العنوان بالتفصيل</label><input id="cad">' +
@@ -451,9 +456,10 @@ function profitHTML(){
 // ===== تعديل الطلبية =====
 let EO = null, EMODE = "m";
 function editOrder(id, mode){
+  PG = { k: "edo:" + mode + id, f: () => editOrder(id, mode) };
   EMODE = mode; EO = (mode === "a" ? AD.orders : ORDERS).find(o => o.id === id); if(!EO) return;
   const full = mode === "m" && EO.status === "new", one = EO.order_items.length === 1, it = EO.order_items[0];
-  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="' + (mode === "a" ? "drawAdmin()" : "drawMerchant()") + '">رجوع</button></div><h1>تعديل الطلبية #' + id + '</h1><div class="card">' +
+  show(hdr() + '<div class="wrap narrow"><div style="margin-top:14px"><button class="btn ghost" onclick="goBack()" data-x="' + (mode === "a" ? "a" : "m") + '">رجوع</button></div><h1>تعديل الطلبية #' + id + '</h1><div class="card">' +
   '<div class="two"><div><label for="en">اسم الزبون</label><input id="en" value="' + esc(EO.customer_name) + '"></div><div><label for="ep">جوال الزبون</label><input id="ep" type="tel" inputmode="tel" value="' + esc(EO.customer_phone) + '"></div>' +
   '<div><label for="ec">المدينة</label><input id="ec" value="' + esc(EO.city) + '"></div>' +
   (full ? '<div><label for="ea">المنطقة</label><select id="ea" onchange="updE()"><option value="west_bank"' + (EO.area === "west_bank" ? " selected" : "") + '>الضفة الغربية</option><option value="israel"' + (EO.area === "israel" ? " selected" : "") + '>الداخل</option></select></div>' : '<div></div>') + '</div>' +
