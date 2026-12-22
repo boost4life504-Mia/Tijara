@@ -140,8 +140,24 @@ async function doLogin(){
   const email = $("e").value.trim().toLowerCase(), password = $("p").value;
   if(!email || !password) return setErr("اكتب الإيميل وكلمة المرور.");
   const { error } = await sb.auth.signInWithPassword({ email, password });
-  if(error) return setErr(error.message.includes("Email not confirmed") ? "لازم تأكد إيميلك أولاً من الرسالة اللي وصلتك." : "الإيميل أو كلمة المرور غير صحيحة.");
+  if(error && error.message.includes("Email not confirmed")) return verifyView(email);
+  if(error) return setErr( "الإيميل أو كلمة المرور غير صحيحة.");
   NOTE = ""; enter();
+}
+function verifyView(email){
+  show('<div class="card" style="max-width:420px;margin:40px auto;text-align:center;padding:24px"><div style="font-size:42px">📧</div>' +
+    '<h2 style="margin:10px 0">تحقق من بريدك</h2>' +
+    '<p class="sub">أرسلنا رابط التأكيد إلى<br><b dir="ltr">' + esc(email) + '</b><br>افتح الرسالة واضغط الرابط، وبعدها سجّل الدخول. إذا ما وصلت شوف مجلد الرسائل غير الهامة (Spam).</p>' +
+    '<button class="btn full" id="rsb" onclick="resendVerify(\'' + esc(email) + '\')">إعادة إرسال الرسالة</button>' +
+    '<p class="sub" id="rsm" style="margin-top:10px"></p>' +
+    '<button class="btn ghost full" style="margin-top:8px" onclick="TAB=\'login\';authView()">رجوع لتسجيل الدخول</button></div>');
+}
+let RSLAST = 0;
+async function resendVerify(email){
+  if(Date.now() - RSLAST < 60000) return ($("rsm").textContent = "استنى دقيقة قبل إعادة المحاولة.");
+  RSLAST = Date.now();
+  const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.origin } });
+  $("rsm").textContent = error ? "تعذر الإرسال، جرّب بعد قليل." : "تم إرسال الرسالة مرة ثانية ✅";
 }
 async function doSignup(){
   const v = id => $(id).value.trim();
@@ -150,9 +166,9 @@ async function doSignup(){
   if(!d.full_name || !d.business_name || !d.city || !email) return setErr("عبّي كل الخانات.");
   if(d.phone.replace(/\D/g,"").length < 9) return setErr("رقم الجوال لازم يكون 9 أرقام على الأقل.");
   if(password.length < 6) return setErr("كلمة المرور لازم تكون 6 خانات على الأقل.");
-  const { data, error } = await sb.auth.signUp({ email, password, options: { data: d } });
-  if(error) return setErr(error.message);
-  if(!data.session){ NOTE = "تم إنشاء الحساب. افتح إيميلك واضغط رابط التأكيد، وبعدها سجّل الدخول."; TAB = "login"; return authView(); }
+  const { data, error } = await sb.auth.signUp({ email, password, options: { data: d, emailRedirectTo: location.origin } });
+  if(error) return setErr(/rate|limit/i.test(error.message) ? "محاولات كثيرة، جرّب بعد قليل." : error.message);
+  if(!data.session) return verifyView(email);
   enter();
 }
 
