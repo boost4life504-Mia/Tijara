@@ -343,7 +343,7 @@ function productPage(id){
   const pf = Number(x.suggested_price) - mp(x);
   show(hdr() + '<div class="wrap narrow" style="padding-bottom:100px"><div style="margin-top:14px"><button class="btn ghost" onclick="goBack()">‹ رجوع للكتالوج</button></div>' +
   (pf > 0 ? '<div class="card" style="margin-top:12px;background:var(--okbg);border:0"><div class="row"><span>ربحك من كل قطعة إذا بعت بالسعر المقترح</span><b class="mg" style="font-size:20px">' + money(pf) + '</b></div></div>' : '') +
-  detailCard(x, x.stock > 0 ? '' : '<div class="out">نفد من المخزون</div>') + '</div>' +
+  detailCard(x, x.stock > 0 ? '' : '<div class="out">نفد من المخزون</div>') + (WAL ? promoCard(x.id) : '') + '</div>' +
   (x.stock > 0 ? '<div class="stk"><div><button class="btn" style="flex:2" onclick="cartDlg(' + x.id + ')">🛒 أضف للسلة</button><button class="btn ghost" style="flex:1" onclick="orderForm(' + x.id + ')">اطلب الآن</button></div></div>' : ''));
 }
 function orderForm(id){

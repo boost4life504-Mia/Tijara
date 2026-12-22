@@ -354,11 +354,33 @@ function aProducts(){
       '</div>';
   }).join("") : '<div class="card" style="margin-top:12px"><p class="sub">ما في منتجات بهالفلتر.</p></div>');
 }
+
+let AIX = null;
+function aAiCard(id){
+  return '<div class="card" style="background:var(--bg);margin:12px 0 0;border-color:#f7c531"><b>✨ تحسين المحتوى بالذكاء الاصطناعي</b><p class="sub">بيقترح اسم ووصف أقنع للتاجر. بتراجعه وبتعدّل عليه قبل ما تطبّقه. مجاني للإدارة.</p>' +
+    '<button class="btn full" id="ai_b" onclick="aAiRun(' + id + ')">✨ اقترح تحسين</button><div class="out" id="ai_e"></div><div id="ai_r"></div></div>';
+}
+async function aAiRun(id){
+  const b = $("ai_b"), e = $("ai_e"); e.textContent = ""; $("ai_r").innerHTML = ""; b.disabled = true; b.textContent = "جاري التحسين...";
+  try{
+    const { data, error } = await sb.functions.invoke("ai-promo", { body: { mode: "improve", product_id: id } });
+    if(error){ let m = error.message || String(error); try{ const j = await error.context.json(); if(j && j.error) m = j.error; }catch(_){} throw new Error(m); }
+    if(data && data.error) throw new Error(data.error);
+    $("ai_r").innerHTML = '<label for="ai_n">الاسم المقترح</label><input id="ai_n" value="' + esc(data.name) + '"><label for="ai_d">الوصف المقترح</label><textarea id="ai_d" rows="6">' + esc(data.description) + '</textarea>' +
+      '<button class="btn full" style="margin-top:8px" onclick="aAiApply(' + id + ')">تطبيق على المنتج</button>';
+  }catch(err){ e.textContent = /not found|404/i.test(err.message) ? "ميزة الذكاء الاصطناعي لسا ما انفعّلت بالنظام (دالة ai-promo)." : err.message; }
+  b.disabled = false; b.textContent = "✨ اقترح تحسين";
+}
+async function aAiApply(id){
+  const { error } = await sb.rpc("admin_set_content", { p_id: id, p_name: $("ai_n").value, p_desc: $("ai_d").value });
+  if(error) return $("ai_e").textContent = error.message + (/admin_set_content/.test(error.message) ? " — نفّذ phase28.sql بـSupabase." : "");
+  toast("✅ انحدّث المنتج"); await adminView();
+}
 function aProductPage(id){
   const p = AD.allp.find(x => x.id === id); if(!p) return "";
   const b = p.status === "pending" ? '<span class="st">بانتظار الموافقة</span>' : p.status === "approved" ? '<span class="st g">موافق عليه</span>' : '<span class="st" style="color:var(--bad);border:1px solid var(--bad)">مرفوض</span>';
   return detailCard(p, '<div class="row" style="margin-top:12px"><span>المورد: <b>' + esc(p.supplier ? p.supplier.business_name : "—") + '</b></span>' + b + '</div>' +
-    '<div class="card" style="background:var(--bg);margin:12px 0 0"><b>تسعير الإدارة</b>' +
+    aAiCard(p.id) + '<div class="card" style="background:var(--bg);margin:12px 0 0"><b>تسعير الإدارة</b>' +
     '<div class="row"><span>سعر المورد للقطعة</span><b>' + money(p.wholesale_price) + '</b></div>' + (p.offer_qty ? '<div class="row"><span>عرض المورد</span><b>' + offerTxt(p) + '</b></div>' : '') +
     '<div class="row"><span>+ ' + (AD.set.merchant_markup_pct == null ? 10 : AD.set.merchant_markup_pct) + '% ربح المنصة تلقائياً</span><b>' + money(Math.round(Number(p.wholesale_price) * (1 + (AD.set.merchant_markup_pct == null ? 10 : AD.set.merchant_markup_pct) / 100) * 100) / 100) + '</b></div>' +
     '<p class="sub">زيد عليه ربح المنصة والشحن والتوصيل إذا بدك، وهذا هو السعر النهائي للتاجر.</p>' +

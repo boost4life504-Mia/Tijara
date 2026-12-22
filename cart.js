@@ -352,6 +352,43 @@ async function walletOpen(){
     (led.length ? '<h2 style="margin:16px 0 8px">آخر الحركات</h2>' + led.map(l => '<div class="row" style="border-top:1px solid var(--ln);padding:6px 0"><span>' + (K[l.kind] || l.kind) + (l.action ? ' · ' + esc(lab(l.action) || l.action) : (l.note && l.kind !== "refund" ? ' · ' + esc(l.note) : '')) + '<div class="sub">' + new Date(l.created_at).toLocaleDateString("en-GB") + '</div></span><b style="color:var(--' + (l.delta > 0 ? "ok" : "bad") + ')" dir="ltr">' + (l.delta > 0 ? "+" : "") + l.delta + '</b></div>').join("") : '');
 }
 
+// ===== الذكاء الاصطناعي: محتوى ترويجي (تاجر) + تحسين المحتوى (إدارة) =====
+let PROMO = null;
+function promoCard(id){
+  const cost = coinCost("text_promo");
+  return '<div class="card" style="margin-top:12px;border-color:#f7c531"><div class="row"><b>✨ محتوى ترويجي بالذكاء الاصطناعي</b>' + (cost ? '<span class="st" style="display:inline-flex;align-items:center;gap:4px">' + coinSVG(14) + cost + '</span>' : '') + '</div>' +
+    '<p class="sub">بنكتبلك منشور ورسالة واتساب وهاشتاغات وفكرة فيديو لهالمنتج، جاهزين للنسخ.</p>' +
+    '<div class="two"><div><label for="pm_pl">المنصة</label><select id="pm_pl"><option value="instagram">إنستغرام</option><option value="facebook">فيسبوك</option><option value="tiktok">تيك توك</option><option value="whatsapp">واتساب</option></select></div>' +
+    '<div><label for="pm_lg">اللغة</label><select id="pm_lg"><option value="ar">العربية</option><option value="he">עברית</option></select></div></div>' +
+    '<button class="btn full" id="pm_b" style="margin-top:10px" onclick="promoGen(' + id + ')">✨ اكتب لي المحتوى</button><div class="out" id="pm_e"></div><div id="pm_r"></div></div>';
+}
+async function promoGen(id){
+  const b = $("pm_b"), e = $("pm_e"); e.textContent = ""; $("pm_r").innerHTML = "";
+  if(WAL && Number(WAL.balance) < coinCost("text_promo")){ e.textContent = "رصيدك ما بكفّي (المطلوب " + coinCost("text_promo") + " كوين). اشحن من 🪙 رصيدي."; return; }
+  b.disabled = true; b.textContent = "جاري الكتابة...";
+  try{
+    const { data, error } = await sb.functions.invoke("ai-promo", { body: { mode: "promo", product_id: id, platform: $("pm_pl").value, lang: $("pm_lg").value } });
+    if(error){ let m = error.message || String(error); try{ const j = await error.context.json(); if(j && j.error) m = j.error; }catch(_){} throw new Error(m); }
+    if(data && data.error) throw new Error(data.error);
+    if(WAL && data.balance != null){ WAL.balance = data.balance; coinRefresh(); }
+    PROMO = data;
+    const blk = (t, k, v) => '<div class="card" style="background:var(--bg);margin:10px 0 0"><div class="row"><b>' + t + '</b><button class="btn ghost" style="padding:3px 12px" onclick="promoCopy(\'' + k + '\')">نسخ</button></div><div style="white-space:pre-wrap;margin-top:6px">' + esc(v) + '</div></div>';
+    $("pm_r").innerHTML = (data.headline ? blk("العنوان", "headline", data.headline) : "") + blk("المنشور", "post", data.post) + blk("رسالة واتساب", "whatsapp", data.whatsapp) +
+      (data.hashtags && data.hashtags.length ? blk("الهاشتاغات", "tags", data.hashtags.map(h => "#" + String(h).replace(/^#/, "").replace(/\s+/g, "_")).join(" ")) : "") + (data.video_idea ? blk("فكرة فيديو", "video_idea", data.video_idea) : "") +
+      '<p class="sub" style="margin-top:8px">راجع النص قبل النشر وعدّل عليه إذا بدك.</p>';
+  }catch(err){
+    const m = /not found|404/i.test(err.message) ? "ميزة المحتوى الترويجي لسا ما انفعّلت بالنظام (دالة ai-promo)." : err.message;
+    e.textContent = m;
+  }
+  b.disabled = false; b.textContent = "✨ اكتب لي المحتوى";
+}
+async function promoCopy(k){
+  if(!PROMO) return;
+  const t = k === "tags" ? PROMO.hashtags.map(h => "#" + String(h).replace(/^#/, "").replace(/\s+/g, "_")).join(" ") : PROMO[k];
+  try{ await navigator.clipboard.writeText(t); toast("✅ اننسخ"); }catch(e){ const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try{ document.execCommand("copy"); toast("✅ اننسخ"); }catch(_){ toast("ما قدرت أنسخ"); } a.remove(); }
+}
+function coinRefresh(){ const c = document.querySelector(".coinchip"); if(c) c.outerHTML = coinChip(); }
+
 // ===== شريط التنقل السفلي (للجميع) + الرئيسية =====
 function bnavHTML(items, act){
   return '<nav class="bnav"><div>' + items.map(t => '<button class="' + (act === t[0] ? "on" : "") + '" onclick="' + t[4] + '"><span class="i">' + t[1] + '</span>' + t[2] + (t[3] ? '<span class="bd">' + t[3] + '</span>' : '') + '</button>').join("") + '</div></nav>';
