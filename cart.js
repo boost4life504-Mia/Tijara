@@ -357,9 +357,8 @@ let PROMO = null;
 function promoCard(id){
   const cost = coinCost("text_promo");
   return '<div class="card" style="margin-top:12px;border-color:#f7c531"><div class="row"><b>✨ محتوى ترويجي بالذكاء الاصطناعي</b>' + (cost ? '<span class="st" style="display:inline-flex;align-items:center;gap:4px">' + coinSVG(14) + cost + '</span>' : '') + '</div>' +
-    '<p class="sub">بنكتبلك منشور ورسالة واتساب وهاشتاغات وفكرة فيديو لهالمنتج، جاهزين للنسخ.</p>' +
-    '<div class="two"><div><label for="pm_pl">المنصة</label><select id="pm_pl"><option value="instagram">إنستغرام</option><option value="facebook">فيسبوك</option><option value="tiktok">تيك توك</option><option value="whatsapp">واتساب</option></select></div>' +
-    '<div><label for="pm_lg">اللغة</label><select id="pm_lg"><option value="ar">العربية</option><option value="he">עברית</option></select></div></div>' +
+    '<p class="sub">بضغطة وحدة بنكتبلك نص جاهز لإنستغرام وفيسبوك وتيك توك وواتساب، مع هاشتاغات وفكرة فيديو.</p>' +
+    '<label for="pm_lg">اللغة</label><select id="pm_lg"><option value="ar">العربية</option><option value="he">עברית</option></select>' +
     '<button class="btn full" id="pm_b" style="margin-top:10px" onclick="promoGen(' + id + ')">✨ اكتب لي المحتوى</button><div class="out" id="pm_e"></div><div id="pm_r"></div></div>';
 }
 async function promoGen(id){
@@ -367,14 +366,16 @@ async function promoGen(id){
   if(WAL && Number(WAL.balance) < coinCost("text_promo")){ e.textContent = "رصيدك ما بكفّي (المطلوب " + coinCost("text_promo") + " كوين). اشحن من 🪙 رصيدي."; return; }
   b.disabled = true; b.textContent = "جاري الكتابة...";
   try{
-    const { data, error } = await sb.functions.invoke("ai-promo", { body: { mode: "promo", product_id: id, platform: $("pm_pl").value, lang: $("pm_lg").value } });
+    const { data, error } = await sb.functions.invoke("ai-promo", { body: { mode: "promo", product_id: id, lang: $("pm_lg").value } });
     if(error){ let m = error.message || String(error); try{ const j = await error.context.json(); if(j && j.error) m = j.error; }catch(_){} throw new Error(m); }
     if(data && data.error) throw new Error(data.error);
     if(WAL && data.balance != null){ WAL.balance = data.balance; coinRefresh(); }
     PROMO = data;
     const blk = (t, k, v) => '<div class="card" style="background:var(--bg);margin:10px 0 0"><div class="row"><b>' + t + '</b><button class="btn ghost" style="padding:3px 12px" onclick="promoCopy(\'' + k + '\')">نسخ</button></div><div style="white-space:pre-wrap;margin-top:6px">' + esc(v) + '</div></div>';
-    $("pm_r").innerHTML = (data.headline ? blk("العنوان", "headline", data.headline) : "") + blk("المنشور", "post", data.post) + blk("رسالة واتساب", "whatsapp", data.whatsapp) +
-      (data.hashtags && data.hashtags.length ? blk("الهاشتاغات", "tags", data.hashtags.map(h => "#" + String(h).replace(/^#/, "").replace(/\s+/g, "_")).join(" ")) : "") + (data.video_idea ? blk("فكرة فيديو", "video_idea", data.video_idea) : "") +
+    const tags = (data.hashtags || []).map(h => "#" + String(h).replace(/^#/, "").replace(/\s+/g, "_")).join(" ");
+    PROMO.tags = tags;
+    $("pm_r").innerHTML = (data.headline ? blk("العنوان", "headline", data.headline) : "") + blk("📸 إنستغرام", "instagram", data.instagram) + blk("👍 فيسبوك", "facebook", data.facebook) + blk("🎵 تيك توك", "tiktok", data.tiktok) + blk("💬 رسالة واتساب", "whatsapp", data.whatsapp) +
+      (tags ? blk("الهاشتاغات", "tags", tags) : "") + (data.video_idea ? blk("🎬 فكرة فيديو", "video_idea", data.video_idea) : "") +
       '<p class="sub" style="margin-top:8px">راجع النص قبل النشر وعدّل عليه إذا بدك.</p>';
   }catch(err){
     const m = /not found|404/i.test(err.message) ? "ميزة المحتوى الترويجي لسا ما انفعّلت بالنظام (دالة ai-promo)." : err.message;
@@ -384,32 +385,36 @@ async function promoGen(id){
 }
 async function promoCopy(k){
   if(!PROMO) return;
-  const t = k === "tags" ? PROMO.hashtags.map(h => "#" + String(h).replace(/^#/, "").replace(/\s+/g, "_")).join(" ") : PROMO[k];
+  const t = k === "tags" ? PROMO.tags : PROMO[k];
   try{ await navigator.clipboard.writeText(t); toast("✅ اننسخ"); }catch(e){ const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try{ document.execCommand("copy"); toast("✅ اننسخ"); }catch(_){ toast("ما قدرت أنسخ"); } a.remove(); }
 }
 
 let IMGSEL = null;
 function imgCardAI(x){
   const list = imgs(x); if(!list.length) return '';
-  const cost = coinCost("image_improve"); IMGSEL = list[0].id;
-  return '<div class="card" style="margin-top:12px;border-color:#f7c531"><div class="row"><b>🖼️ تحسين صور المنتج</b>' + (cost ? '<span class="st" style="display:inline-flex;align-items:center;gap:4px">' + coinSVG(14) + cost + '</span>' : '') + '</div>' +
-    '<p class="sub">اختر صورة، وبنحسّن جودتها أو بنشيل خلفيتها لتصير مناسبة للنشر.</p>' +
+  const cost = coinCost("image_improve"), sc = coinCost("image_scene"); IMGSEL = list[0].id;
+  return '<div class="card" style="margin-top:12px;border-color:#f7c531"><div class="row"><b>🖼️ صور المنتج بالذكاء الاصطناعي</b></div>' +
+    '<p class="sub">اختر الصورة الأصلية للمنتج، وبعدين اختر الخدمة.</p>' +
     '<div style="display:flex;gap:8px;overflow-x:auto;padding:4px 0">' + list.map((i, n) => '<img src="' + imgUrl(i.path) + '" data-i="' + i.id + '" onclick="imgPick(' + i.id + ')" style="width:72px;height:72px;object-fit:cover;border-radius:12px;border:3px solid ' + (n === 0 ? "var(--pri)" : "transparent") + ';flex:none;cursor:pointer" alt="">').join("") + '</div>' +
-    '<div class="two" style="margin-top:8px"><button class="btn" id="ig_e" onclick="imgGen(' + x.id + ',\'enhance\')">✨ تحسين الجودة</button><button class="btn ghost" id="ig_r" onclick="imgGen(' + x.id + ',\'removebg\')">✂️ إزالة الخلفية</button></div><div class="out" id="ig_m"></div><div id="ig_o"></div></div>';
+    '<button class="btn full ig_s" style="margin-top:8px" onclick="imgGen(' + x.id + ',\'scenes\')">🎬 3 صور تسويقية' + (sc ? ' · ' + sc + ' كوين' : '') + '</button>' +
+    '<p class="sub">3 صور مختلفة بسعر وحد: شخص ماسك المنتج، المنتج بالاستعمال، وصورة استوديو احترافية. الذكاء ممكن يغيّر شكل المنتج شوي، راجع الصور قبل النشر.</p>' +
+    '<div class="two" style="margin-top:4px"><button class="btn ghost" id="ig_e" onclick="imgGen(' + x.id + ',\'enhance\')">✨ تحسين الجودة' + (cost ? ' · ' + cost : '') + '</button><button class="btn ghost" id="ig_r" onclick="imgGen(' + x.id + ',\'removebg\')">✂️ إزالة الخلفية' + (cost ? ' · ' + cost : '') + '</button></div><div class="out" id="ig_m"></div><div id="ig_o"></div></div>';
 }
 function imgPick(id){ IMGSEL = id; document.querySelectorAll("img[data-i]").forEach(e => e.style.borderColor = +e.dataset.i === id ? "var(--pri)" : "transparent"); }
 async function imgGen(pid, mode){
   const m = $("ig_m"); m.textContent = ""; $("ig_o").innerHTML = "";
-  if(WAL && Number(WAL.balance) < coinCost("image_improve")){ m.textContent = "رصيدك ما بكفّي (المطلوب " + coinCost("image_improve") + " كوين). اشحن من 🪙 رصيدي."; return; }
-  const bs = [$("ig_e"), $("ig_r")]; bs.forEach(b => b.disabled = true); m.textContent = "جاري المعالجة... ممكن تاخد ثواني.";
+  const need = coinCost(mode === "scenes" ? "image_scene" : "image_improve"); if(WAL && Number(WAL.balance) < need){ m.textContent = "رصيدك ما بكفّي (المطلوب " + need + " كوين). اشحن من 🪙 رصيدي."; return; }
+  const bs = [$("ig_e"), $("ig_r"), ...document.querySelectorAll(".ig_s")]; bs.forEach(b => b.disabled = true); m.textContent = "جاري المعالجة... ممكن تاخد ثواني.";
   try{
     const { data, error } = await sb.functions.invoke("ai-image", { body: { product_id: pid, image_id: IMGSEL, mode } });
     if(error){ let t = error.message || String(error); try{ const j = await error.context.json(); if(j && j.error) t = j.error; }catch(_){} throw new Error(t); }
     if(data && data.error) throw new Error(data.error);
     if(WAL && data.balance != null){ WAL.balance = data.balance; coinRefresh(); }
-    const src = "data:" + data.mime + ";base64," + data.image, ext = /png/.test(data.mime) ? "png" : "jpg";
     m.textContent = "";
-    $("ig_o").innerHTML = '<div style="margin-top:10px;text-align:center;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;border-radius:12px;padding:6px"><img src="' + src + '" style="max-width:100%;border-radius:10px" alt=""></div><a class="btn full" style="display:block;text-align:center;text-decoration:none;margin-top:8px" download="depolee-' + pid + '.' + ext + '" href="' + src + '">⬇️ تنزيل الصورة</a>';
+    const LB = { hand: "🤲 ماسك المنتج", use: "🏠 بالاستعمال", studio: "📷 استوديو" };
+    const list = data.images || [{ kind: "", image: data.image, mime: data.mime }];
+    $("ig_o").innerHTML = list.map(o => { const src = "data:" + o.mime + ";base64," + o.image, ext = /png/.test(o.mime) ? "png" : "jpg";
+      return '<div style="margin-top:10px">' + (o.kind ? '<b>' + LB[o.kind] + '</b>' : '') + '<div style="text-align:center;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;border-radius:12px;padding:6px;margin-top:4px"><img src="' + src + '" style="max-width:100%;border-radius:10px" alt=""></div><a class="btn full" style="display:block;text-align:center;text-decoration:none;margin-top:6px" download="depolee-' + pid + (o.kind ? '-' + o.kind : '') + '.' + ext + '" href="' + src + '">⬇️ تنزيل</a></div>'; }).join("");
   }catch(err){ m.textContent = /not found|404/i.test(err.message) ? "ميزة الصور لسا ما انفعّلت بالنظام (دالة ai-image)." : err.message; }
   bs.forEach(b => b.disabled = false);
 }

@@ -355,21 +355,67 @@ function aProducts(){
   }).join("") : '<div class="card" style="margin-top:12px"><p class="sub">ما في منتجات بهالفلتر.</p></div>');
 }
 
-let AIX = null;
+let AIX = null, AIMG = null, AIRES = null;
+const aiErr = async error => { let m = error.message || String(error); try{ const j = await error.context.json(); if(j && j.error) m = j.error; }catch(_){} return m; };
 function aAiCard(id){
-  return '<div class="card" style="background:var(--bg);margin:12px 0 0;border-color:#f7c531"><b>✨ تحسين المحتوى بالذكاء الاصطناعي</b><p class="sub">بيقترح اسم ووصف أقنع للتاجر. بتراجعه وبتعدّل عليه قبل ما تطبّقه. مجاني للإدارة.</p>' +
-    '<button class="btn full" id="ai_b" onclick="aAiRun(' + id + ')">✨ اقترح تحسين</button><div class="out" id="ai_e"></div><div id="ai_r"></div></div>';
+  const p = AD.allp.find(x => x.id === id), list = p ? imgs(p) : []; AIMG = list[0] ? list[0].id : null;
+  return '<div class="card" style="background:var(--bg);margin:12px 0 0;border-color:#f7c531"><b>✨ أدوات الذكاء الاصطناعي</b><p class="sub">مجانية للإدارة. كل نتيجة بتراجعها وبتعدّلها قبل التطبيق.</p>' +
+    '<button class="btn full" id="ai_b" onclick="aAiRun(' + id + ')">✨ تحسين الاسم والوصف</button>' +
+    '<button class="btn ghost full" id="ai_s" style="margin-top:8px" onclick="aAiResearch(' + id + ')">🔎 بحث ومعلومات وصور من الإنترنت</button>' +
+    (list.length ? '<div style="margin-top:12px"><b>🖼️ تحسين جودة صور المورد</b><div style="display:flex;gap:8px;overflow-x:auto;padding:6px 0">' + list.map((i, n) => '<img src="' + imgUrl(i.path) + '" data-a="' + i.id + '" onclick="aImgPick(' + i.id + ')" style="width:64px;height:64px;object-fit:cover;border-radius:10px;border:3px solid ' + (n === 0 ? "var(--pri)" : "transparent") + ';flex:none;cursor:pointer" alt="">').join("") + '</div>' +
+      '<div class="two"><button class="btn ghost" onclick="aImgRun(' + id + ',\'enhance\')">✨ تحسين الجودة</button><button class="btn ghost" onclick="aImgRun(' + id + ',\'removebg\')">✂️ إزالة الخلفية</button></div><button class="btn full" style="margin-top:8px" onclick="aImgRun(' + id + ',\'scenes\')">🎬 3 صور تسويقية (ماسك المنتج، استعمال، استوديو)</button></div>' : '') +
+    '<div class="out" id="ai_e"></div><div id="ai_r"></div></div>';
 }
+function aImgPick(i){ AIMG = i; document.querySelectorAll("img[data-a]").forEach(e => e.style.borderColor = +e.dataset.a === i ? "var(--pri)" : "transparent"); }
 async function aAiRun(id){
   const b = $("ai_b"), e = $("ai_e"); e.textContent = ""; $("ai_r").innerHTML = ""; b.disabled = true; b.textContent = "جاري التحسين...";
   try{
     const { data, error } = await sb.functions.invoke("ai-promo", { body: { mode: "improve", product_id: id } });
-    if(error){ let m = error.message || String(error); try{ const j = await error.context.json(); if(j && j.error) m = j.error; }catch(_){} throw new Error(m); }
+    if(error) throw new Error(await aiErr(error));
     if(data && data.error) throw new Error(data.error);
-    $("ai_r").innerHTML = '<label for="ai_n">الاسم المقترح</label><input id="ai_n" value="' + esc(data.name) + '"><label for="ai_d">الوصف المقترح</label><textarea id="ai_d" rows="6">' + esc(data.description) + '</textarea>' +
-      '<button class="btn full" style="margin-top:8px" onclick="aAiApply(' + id + ')">تطبيق على المنتج</button>';
+    $("ai_r").innerHTML = aAiForm(id, data.name, data.description);
   }catch(err){ e.textContent = /not found|404/i.test(err.message) ? "ميزة الذكاء الاصطناعي لسا ما انفعّلت بالنظام (دالة ai-promo)." : err.message; }
-  b.disabled = false; b.textContent = "✨ اقترح تحسين";
+  b.disabled = false; b.textContent = "✨ تحسين الاسم والوصف";
+}
+const aAiForm = (id, name, desc) => '<label for="ai_n">الاسم المقترح</label><input id="ai_n" value="' + esc(name) + '"><label for="ai_d">الوصف المقترح</label><textarea id="ai_d" rows="8">' + esc(desc) + '</textarea><button class="btn full" style="margin-top:8px" onclick="aAiApply(' + id + ')">تطبيق على المنتج</button>';
+async function aAiResearch(id){
+  const b = $("ai_s"), e = $("ai_e"); e.textContent = ""; $("ai_r").innerHTML = ""; b.disabled = true; b.textContent = "جاري البحث... ممكن ياخد نصف دقيقة";
+  try{
+    const { data, error } = await sb.functions.invoke("ai-promo", { body: { mode: "research", product_id: id } });
+    if(error) throw new Error(await aiErr(error));
+    if(data && data.error) throw new Error(data.error);
+    const desc = [data.description, data.brand ? "الماركة: " + data.brand : "", (data.specs || []).length ? "المواصفات:\n" + data.specs.map(s => "• " + s).join("\n") : ""].filter(Boolean).join("\n\n");
+    AIX = data;
+    $("ai_r").innerHTML = '<div class="sub" style="margin-top:8px">درجة الثقة: <b>' + ({ high: "عالية", medium: "متوسطة", low: "منخفضة — راجع كل شي" }[data.confidence] || data.confidence) + '</b></div>' + aAiForm(id, data.name, desc) +
+      (data.images && data.images.length ? '<h2 style="margin:14px 0 6px">صور من الإنترنت</h2><p class="sub">الصور تابعة لأصحابها. تأكد إنك مخوّل تستعملها قبل الإضافة.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + data.images.map((im, n) => '<div class="card" style="margin:0;padding:8px;text-align:center"><img src="' + esc(im.url) + '" referrerpolicy="no-referrer" style="width:100%;height:110px;object-fit:contain;border-radius:8px" alt="" onerror="this.parentNode.style.display=\'none\'"><button class="btn ghost full" style="margin-top:6px;padding:4px" onclick="aImgAdd(' + id + ',' + n + ')">➕ أضف للمنتج</button></div>').join("") + '</div>' : '<p class="sub" style="margin-top:10px">ما لقيت صور مناسبة من المصادر.</p>') +
+      (data.pages && data.pages.length ? '<h2 style="margin:14px 0 6px">المصادر</h2>' + data.pages.map(u => '<a href="' + esc(u) + '" target="_blank" rel="noopener" style="display:block;overflow-wrap:anywhere;margin-bottom:4px">' + esc(u) + '</a>').join("") : '');
+  }catch(err){ e.textContent = /not found|404/i.test(err.message) ? "ميزة الذكاء الاصطناعي لسا ما انفعّلت بالنظام (دالة ai-promo)." : err.message; }
+  b.disabled = false; b.textContent = "🔎 بحث ومعلومات وصور من الإنترنت";
+}
+async function aImgAdd(id, n){
+  const im = AIX && AIX.images && AIX.images[n]; if(!im) return; const e = $("ai_e"); e.textContent = "جاري إضافة الصورة...";
+  const { data, error } = await sb.functions.invoke("ai-image", { body: { mode: "add_url", product_id: id, url: im.url } });
+  if(error) return e.textContent = await aiErr(error);
+  if(data && data.error) return e.textContent = data.error;
+  toast("✅ انضافت الصورة"); await adminView();
+}
+async function aImgRun(id, mode){
+  const e = $("ai_e"); e.textContent = "جاري المعالجة... ممكن ياخد ثواني."; $("ai_r").innerHTML = "";
+  try{
+    const { data, error } = await sb.functions.invoke("ai-image", { body: { product_id: id, image_id: AIMG, mode } });
+    if(error) throw new Error(await aiErr(error));
+    if(data && data.error) throw new Error(data.error);
+    AIRES = data.images || [{ kind: "", image: data.image, mime: data.mime }]; e.textContent = "";
+    const LB = { hand: "🤲 ماسك المنتج", use: "🏠 بالاستعمال", studio: "📷 استوديو" };
+    $("ai_r").innerHTML = AIRES.map((o, n) => '<div style="margin-top:10px">' + (o.kind ? '<b>' + LB[o.kind] + '</b>' : '') + '<div style="text-align:center;background:repeating-conic-gradient(#8883 0 25%,#0000 0 50%) 0 0/16px 16px;border-radius:12px;padding:6px;margin-top:4px"><img src="data:' + o.mime + ';base64,' + o.image + '" style="max-width:100%;border-radius:10px" alt=""></div><div class="two" style="margin-top:6px"><button class="btn" onclick="aImgApply(' + id + ',' + n + ',false)">استبدال المختارة</button><button class="btn ghost" onclick="aImgApply(' + id + ',' + n + ',true)">إضافة كجديدة</button></div></div>').join("") + '<p class="sub">الاستبدال بيطبّق على الصورة المختارة فقط، والأصلية بتضل محفوظة بالتخزين.</p>';
+  }catch(err){ e.textContent = /not found|404/i.test(err.message) ? "ميزة الصور لسا ما انفعّلت بالنظام (دالة ai-image)." : err.message; }
+}
+async function aImgApply(id, n, asNew){
+  if(!AIRES || !AIRES[n]) return; const e = $("ai_e"); e.textContent = "جاري الحفظ...";
+  const { data, error } = await sb.functions.invoke("ai-image", { body: { mode: asNew ? "add_b64" : "apply", product_id: id, image_id: AIMG, image: AIRES[n].image, mime: AIRES[n].mime } });
+  if(error) return e.textContent = await aiErr(error);
+  if(data && data.error) return e.textContent = data.error;
+  toast("✅ انحدّثت الصورة"); await adminView();
 }
 async function aAiApply(id){
   const { error } = await sb.rpc("admin_set_content", { p_id: id, p_name: $("ai_n").value, p_desc: $("ai_d").value });
