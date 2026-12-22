@@ -294,14 +294,14 @@ function drawAdmin(){
   PG = null;
   if(AOPEN){ const h = AOPEN.t === "o" ? aOrderPage(AOPEN.id) : aProductPage(AOPEN.id); if(h){ show(hdr() + '<div class="wrap narrow" style="padding-bottom:96px"><div style="margin-top:14px"><button class="btn ghost" onclick="goBack()">‹ رجوع</button></div>' + h + '</div>' + aNav()); return; } AOPEN = null; }
   show(hdr() + '<div class="wrap" style="padding-bottom:96px">' +
-    (ATAB === "ov" ? aOverview() : ATAB === "ord" ? aOrders() : ATAB === "prd" ? aProducts() : ATAB === "ret" ? aReturns() : ATAB === "shp" ? aShipTab() : ATAB === "set" ? aSettings() : aAccounts()) + '</div>' + aNav());
+    (ATAB === "ov" ? aOverview() : ATAB === "ord" ? aOrders() : ATAB === "prd" ? aProducts() : ATAB === "ret" ? aReturns() : ATAB === "shp" ? aShipTab() : ATAB === "set" ? aSettings() : ATAB === "wal" ? aWallets() : aAccounts()) + '</div>' + aNav());
 }
 function aNav(){
   const nPend = AD.pending.length, nShip = AD.orders.filter(o => o.status === "shipping").length, nRet = AD.rets.filter(r => r.status === "review").length, nOrd = AD.orders.filter(o => o.status !== "delivered" && o.status !== "cancelled").length;
   const g = k => "AOPEN=null;ATAB='" + k + "';drawAdmin()";
-  return bnavHTML([["ov", "🏠", "نظرة عامة", 0, g("ov")], ["ord", "📦", "الطلبات", nOrd, g("ord")], ["prd", "🛍️", "المنتجات", nPend, g("prd")], ["shp", "🚚", "التوصيل", nShip, g("shp")], ["more", "☰", "المزيد", nRet, "aMore()"]], ["ret", "acc", "set"].includes(ATAB) ? "more" : ATAB);
+  return bnavHTML([["ov", "🏠", "نظرة عامة", 0, g("ov")], ["ord", "📦", "الطلبات", nOrd, g("ord")], ["prd", "🛍️", "المنتجات", nPend, g("prd")], ["shp", "🚚", "التوصيل", nShip, g("shp")], ["more", "☰", "المزيد", nRet, "aMore()"]], ["ret", "acc", "set", "wal"].includes(ATAB) ? "more" : ATAB);
 }
-function aMore(){ moreSheet([["↩️", "المرتجعات" + (AD.rets.filter(r => r.status === "review").length ? " (" + AD.rets.filter(r => r.status === "review").length + ")" : ""), "AOPEN=null;ATAB='ret';drawAdmin()"], ["👥", "الحسابات", "AOPEN=null;ATAB='acc';drawAdmin()"], ["⚙️", "الإعدادات", "AOPEN=null;ATAB='set';drawAdmin()"], ["ℹ️", "من نحن", "aboutOpen()"]]); }const lsum = k => AD.ledger.filter(x => x.kind === k).reduce((a, x) => a + Number(x.amount), 0);
+function aMore(){ moreSheet([["↩️", "المرتجعات" + (AD.rets.filter(r => r.status === "review").length ? " (" + AD.rets.filter(r => r.status === "review").length + ")" : ""), "AOPEN=null;ATAB='ret';drawAdmin()"], ["🪙", "المحافظ", "AOPEN=null;ATAB='wal';drawAdmin()"], ["👥", "الحسابات", "AOPEN=null;ATAB='acc';drawAdmin()"], ["⚙️", "الإعدادات", "AOPEN=null;ATAB='set';drawAdmin()"], ["ℹ️", "من نحن", "aboutOpen()"]]); }const lsum = k => AD.ledger.filter(x => x.kind === k).reduce((a, x) => a + Number(x.amount), 0);
 function kp(l, v, c){ return '<div class="card kp"><div class="sub">' + l + '</div><div class="v ' + (c || "") + '">' + v + '</div></div>'; }
 function aOverview(){
   const O = AD.orders, n = s => O.filter(o => o.status === s).length, del = O.filter(o => o.status === "delivered");
@@ -439,7 +439,8 @@ async function aSaveInfo(){
 
 async function loadCoinAdmin(){
   try{
-    const [w, c, p] = await Promise.all([sb.from("coin_wallets").select("*"), sb.from("coin_costs").select("*").order("sort"), sb.from("coin_plans").select("*").order("sort")]);
+    const [w, c, p, l] = await Promise.all([sb.from("coin_wallets").select("*"), sb.from("coin_costs").select("*").order("sort"), sb.from("coin_plans").select("*").order("sort"), sb.from("coin_ledger").select("user_id,delta,kind,paid,created_at").limit(5000)]);
+    AD.cled = l.error ? [] : (l.data || []);
     AD.wal = w.error ? null : (w.data || []); COSTS = c.error ? [] : (c.data || []); CPLANS = p.error ? [] : (p.data || []);
   }catch(e){ AD.wal = null; }
 }
@@ -449,6 +450,23 @@ function aCoinCard(){
   const bal = id => { const w = AD.wal.find(x => x.user_id === id); return w ? Number(w.balance) : 0; };
   return '<details class="card fold" style="margin-top:12px"><summary>🪙 كوينز الحسابات (' + acc.length + ')</summary><p class="sub">فعّل الباقة بعد ما تستلم الدفع، أو أضف كوينز يدوياً.</p>' +
     (acc.length ? acc.map(p => '<div class="row" style="border-top:1px solid var(--ln);padding:8px 0"><span>' + esc(p.business_name || p.full_name || p.phone || "بدون اسم") + ' <span class="sub">· ' + (p.role === "merchant" ? "تاجر" : "مورد") + '</span></span><span style="display:flex;gap:8px;align-items:center"><b>' + bal(p.id).toLocaleString("en-US") + '</b><button class="btn ghost" style="padding:4px 12px" onclick="aCoinOpen(\'' + p.id + '\')">إدارة</button></span></div>').join("") : '<p class="sub">ما في حسابات.</p>') + '</details>';
+}
+
+function aWallets(){
+  if(!AD.wal) return '<div class="card"><b>🪙 المحافظ</b><div class="out">نفّذ phase25.sql ثم phase26.sql بـSupabase لتفعيل نظام الكوينز.</div></div>';
+  const bal = id => { const w = AD.wal.find(x => x.user_id === id); return w ? Number(w.balance) : 0; };
+  const now = new Date(), live = id => { const w = AD.wal.find(x => x.user_id === id); return w && w.plan_until && new Date(w.plan_until) > now; };
+  const mk = role => AD.profiles.filter(p => p.role === role).sort((a, b) => bal(b.id) - bal(a.id));
+  const col = (title, list) => '<div class="wcol"><div class="wh">' + title + ' (' + list.length + ')</div>' + (list.map(p => '<a href="#" class="wit" onclick="aCoinOpen(\'' + p.id + '\');return false"><div class="wn">' + esc(p.business_name || p.full_name || p.phone || "بدون اسم") + '</div><div class="wb">🪙 ' + bal(p.id).toLocaleString("en-US") + '</div><div class="ws">' + (live(p.id) ? "✅ باقة فعّالة" : "بدون باقة") + '</div></a>').join("") || '<p class="sub">لا يوجد</p>') + '</div>';
+  const L = AD.cled || [], sum = (f, k) => L.filter(f).reduce((a, x) => a + Number(x[k] || 0), 0);
+  const sales = sum(x => x.kind === "plan", "paid"), issued = sum(x => x.delta > 0, "delta"), spent = -sum(x => x.kind === "spend", "delta"), refunded = sum(x => x.kind === "refund", "delta"), held = AD.wal.reduce((a, x) => a + Number(x.balance), 0);
+  const n30 = sum(x => x.kind === "plan" && new Date(x.created_at) > new Date(Date.now() - 30 * 864e5), "paid");
+  const subs = AD.wal.filter(w => w.plan_until && new Date(w.plan_until) > now).length;
+  const st = (t, v) => '<div class="wst"><div class="sub">' + t + '</div><b>' + v + '</b></div>';
+  return '<style>.wgrid{display:grid;grid-template-columns:1fr 0.8fr 1fr;gap:8px;align-items:start}.wcol,.wmid{min-width:0}.wh{font-weight:700;font-size:13px;text-align:center;padding:6px 2px;border-bottom:2px solid var(--ac,#4cc);margin-bottom:6px}.wit{display:block;background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:8px;margin-bottom:6px;color:inherit;text-decoration:none}.wn{font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wb{font-size:14px;font-weight:700}.ws{font-size:10px;opacity:.7}.wmid{position:sticky;top:8px}.wst{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:8px;margin-bottom:6px;text-align:center}.wst b{font-size:15px;display:block}.wst .sub{font-size:10px}.wmid .big b{font-size:19px;color:var(--ok)}</style>' +
+    '<h2 style="margin:0 0 10px;display:flex;align-items:center;gap:8px">' + coinSVG(28) + ' المحافظ</h2><div class="wgrid">' + col("🛍️ التجار", mk("merchant")) +
+    '<div class="wmid"><div class="wh">💰 الإدارة</div><div class="wst big"><div class="sub">إيراد الباقات</div><b>' + money(sales) + '</b></div>' + st("آخر 30 يوم", money(n30)) + st("اشتراكات فعّالة", subs) + st("كوينز صدرت", issued.toLocaleString("en-US")) + st("كوينز استُهلكت", spent.toLocaleString("en-US")) + st("مكافآت بيع", sum(x => x.kind === "reward", "delta").toLocaleString("en-US")) + st("كوينز راجعة", refunded.toLocaleString("en-US")) + st("أرصدة عند الحسابات", held.toLocaleString("en-US")) + '</div>' +
+    col("📦 الموردين", mk("supplier")) + '</div><p class="sub" style="margin-top:10px">اضغط على أي حساب لتفعيل باقة أو تعديل رصيده. الإيراد = مجموع الباقات المفعّلة من الإدارة.</p>';
 }
 function aCoinOpen(uid){
   const p = AD.profiles.find(x => x.id === uid); if(!p) return;
@@ -587,7 +605,6 @@ function aAccounts(){
     h += grp("مستحقات الموردين", "supplier") + grp("أرباح التجار", "merchant") + grp("مستحق لشركات التوصيل", "courier");
     h += '<div class="card" style="margin-top:12px"><b>آخر الدفعات</b>' + (AD.pays.length ? AD.pays.map(x => '<div class="row"><span>' + new Date(x.paid_at).toLocaleDateString("en-GB") + ' · ' + esc(x.party_type === "courier" ? cn(x.courier_id) : nm(x.user_id)) + (x.method ? ' · ' + esc(x.method) : '') + '</span><b>' + money(Number(x.amount)) + '</b></div>').join("") : '<p class="sub">ما في دفعات مسجّلة.</p>') + '</div>';
   }
-  h += aCoinCard();
   const cnt = t => AD.profiles.filter(p => p.tier === t && (p.role === "merchant" || p.role === "supplier")).length;
   h += '<div class="card" style="margin-top:12px"><b>المستويات (بعدد القطع، تراكمي)</b>' + [["new", "جديد (أقل من " + (AD.set.tier_bronze || 50) + ")"], ["bronze", "برونزي (من " + (AD.set.tier_bronze || 50) + ")"], ["silver", "فضي (من " + (AD.set.tier_silver || 200) + ")"], ["gold", "ذهبي (من " + (AD.set.tier_gold || 1000) + ")"], ["diamond", "ألماسي (من " + (AD.set.tier_diamond || 3000) + ")"], ["elite", "النخبة (من " + (AD.set.tier_elite || 5000) + ")"]].map(x => '<div class="row"><span>' + x[1] + '</span><b>' + cnt(x[0]) + '</b></div>').join("") +
     '<button class="btn full" style="margin-top:10px" onclick="aTiers()">تحديث المستويات الآن</button><p class="sub">التاجر: قطع مسلّمة. المورد: مخزون مضاف (متوفر + مباع). بتتحدث تلقائياً لما يفتحوا حساباتهم، والزر بيحدّث الكل.</p></div>';
