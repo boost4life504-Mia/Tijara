@@ -165,7 +165,7 @@ function bellHTML(){
 }
 function bellRefresh(){
   const b = $("bellw"); if(b) b.innerHTML = bellHTML();
-  const n = NOTIFS.filter(x => !x.read).length; document.title = (n ? "(" + n + ") " : "") + "المخزن التجاري";
+  const n = NOTIFS.filter(x => !x.read).length; document.title = (n ? "(" + n + ") " : "") + "Depolee";
   if($("nl")) notifDraw();
 }
 async function loadNotif(first){

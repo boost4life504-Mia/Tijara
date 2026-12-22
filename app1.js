@@ -115,7 +115,7 @@ function hdr(){
   startNotif();
   const role = ME.role === "admin" ? "👑 الإدارة" : ME.role === "merchant" ? "🛒 تاجر" : "📦 مورد";
   const nm = ME.business_name || ME.full_name || ME.email || "";
-  return '<header><div class="hd"><div style="min-width:0"><b>المخزن التجاري</b><div class="sub" style="margin:0;overflow-wrap:anywhere"><b style="color:var(--pri)">' + role + '</b>' + (nm ? " · " + esc(nm) : "") + '</div></div><div style="display:flex;gap:6px;align-items:center"><span id="bellw">' + bellHTML() + '</span><button class="btn ghost" style="padding:5px 14px" onclick="logout()">خروج</button></div></div></header>';
+  return '<header><div class="hd"><div style="min-width:0"><img src="logo.svg" alt="Depolee" style="height:30px;width:auto;display:block;margin-bottom:4px"><div class="sub" style="margin:0;overflow-wrap:anywhere"><b style="color:var(--pri)">' + role + '</b>' + (nm ? " · " + esc(nm) : "") + '</div></div><div style="display:flex;gap:6px;align-items:center"><span id="bellw">' + bellHTML() + '</span><button class="btn ghost" style="padding:5px 14px" onclick="logout()">خروج</button></div></div></header>';
 }
 function fail(msg){ show('<div class="wrap narrow"><h1>صار خطأ</h1><div class="card"><div class="out">' + esc(msg) + '</div><button class="btn full" onclick="logout()">العودة لتسجيل الدخول</button></div></div>'); }
 async function logout(){ stopNotif(); await sb.auth.signOut({ scope: "local" }); ME = null; SUB = null; TAB = "login"; authView(); }
@@ -123,7 +123,7 @@ async function logout(){ stopNotif(); await sb.auth.signOut({ scope: "local" });
 // ===== الدخول والتسجيل =====
 function authView(){
   const login = TAB === "login";
-  show('<div class="wrap narrow"><h1>المخزن التجاري</h1><div class="sub">منصة الجملة للتجار والموردين. الشهر الأول مجاني.</div>' +
+  show('<div class="wrap narrow"><img src="logo.svg" alt="Depolee" style="height:64px;width:auto;display:block;margin:6px auto 10px"><div class="sub" style="text-align:center">مخزنك الإلكتروني للتجار. منصة الجملة للتجار والموردين. الشهر الأول مجاني.</div>' +
   '<div class="tabs"><button class="' + (login ? "on" : "") + '" onclick="TAB=\'login\';authView()">تسجيل الدخول</button><button class="' + (!login ? "on" : "") + '" onclick="TAB=\'signup\';authView()">حساب جديد</button></div><div class="card">' +
   (login ?
     '<label for="e">الإيميل</label><input id="e" type="email" autocomplete="email"><label for="p">كلمة المرور</label><input id="p" type="password" autocomplete="current-password"><div class="out" id="err"></div>' + (NOTE ? '<div class="msg">' + esc(NOTE) + '</div>' : '') + '<button class="btn full" onclick="doLogin()">دخول</button>' :
